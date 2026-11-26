@@ -1,0 +1,18 @@
+# Local environment
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+# Dependencies, build output, and test artifacts
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+.pnpm-store/
+
+# Local editor and system files
+.idea/
+.DS_Store
+Thumbs.db
