@@ -1,0 +1,31 @@
+@startuml
+title ISO-Guía 29110 · Despliegue propuesto en AWS
+skinparam dpi 150
+skinparam shadowing false
+
+node "Navegador" as browser {
+  artifact "Angular en ejecución" as client
+}
+
+cloud "AWS" {
+  node "AWS Amplify Hosting" {
+    artifact "Distribución de Angular" as web
+  }
+  node "Amazon EC2" {
+    frame "Docker Compose" {
+      component "Proxy inverso HTTPS" as proxy
+      component "NestJS\nAPI y proceso de envío" as api
+      database "PostgreSQL\nVolumen persistente" as db
+    }
+  }
+  storage "Amazon S3\nBucket privado de evidencias" as bucket
+  component "Amazon SES\nEnvío de reportes" as ses
+}
+
+client --> web : HTTPS · carga del frontend
+client --> proxy : HTTPS · API con JWT Bearer
+proxy --> api : HTTP interno
+api --> db : SQL · red privada de Docker
+api --> bucket : HTTPS · archivos
+api --> ses : SMTP sobre TLS
+@enduml
