@@ -1,0 +1,124 @@
+@startuml
+title ISO-Guía 29110 · Modelo entidad-relación
+top to bottom direction
+hide circle
+skinparam shadowing false
+skinparam dpi 135
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 13
+skinparam linetype polyline
+skinparam nodesep 32
+skinparam ranksep 40
+
+entity "standard_families" as standard_families #E9F3FA {
+  * id <<PK>>
+  --
+  name
+}
+entity "standards" as standards #E9F3FA {
+  * id <<PK>>
+  --
+  family_id <<FK>>
+  code, edition, is_current
+  title, type, official_url
+}
+entity "standard_links" as standard_links #E9F3FA {
+  * id <<PK>>
+  --
+  source_standard_id <<FK>>
+  target_standard_id <<FK>>
+}
+entity "sections" as sections #E9F3FA {
+  * id <<PK>>
+  --
+  standard_id <<FK>>
+  parent_id <<FK, optional>>
+  type, code, name, sort_order
+}
+entity "items" as items #E9F3FA {
+  * id <<PK>>
+  --
+  standard_id, section_id <<FK>>
+  code, statement, sort_order
+}
+entity "assessment_subjects" as assessment_subjects #EAF4EC {
+  * id <<PK>>
+  --
+  type, name
+  team_size, target_profile
+}
+entity "assessments" as assessments #EAF4EC {
+  * id <<PK>>
+  --
+  subject_id, standard_id <<FK>>
+  evaluator_id <<FK>>
+  assessed_at, closed_at
+  compliance_percentage, implementation_status
+  evidence_complete
+}
+entity "responses" as responses #EAF4EC {
+  * id <<PK>>
+  --
+  assessment_id, standard_id, item_id <<FK>>
+  process_id, assignee_id <<FK, optional>>
+  position, item_snapshot
+  value, answered_at, improvement_action
+}
+entity "evidence" as evidence #EAF4EC {
+  * id <<PK>>
+  --
+  response_id <<FK>>
+  type, s3_key, external_url
+}
+entity "users" as users #FFF3D9 {
+  * id <<PK>>
+  --
+  name, email, role
+  password_hash
+}
+entity "sessions" as sessions #FFF3D9 {
+  * id <<PK>>
+  --
+  user_id <<FK>>
+  expires_at
+}
+entity "reports" as reports #F3EDFA {
+  * id <<PK>>
+  --
+  assessment_id, generated_by <<FK>>
+  format, generated_at, report_data
+}
+entity "report_deliveries" as report_deliveries #F3EDFA {
+  * id <<PK>>
+  --
+  report_id, recipient_id <<FK>>
+  recipient_email, status, details
+  lease_token, lease_expires_at
+}
+
+standard_families ||--o{ standards
+standards ||--o{ standard_links : source
+standards ||--o{ standard_links : target
+standards ||--o{ sections
+sections |o--o{ sections : parent
+sections ||--o{ items
+standards ||--o{ assessments
+assessment_subjects ||--o{ assessments
+users ||--o{ assessments : assesses
+users ||--o{ sessions
+assessments ||--o{ responses
+items ||--o{ responses
+sections |o--o{ responses : process
+users |o--o{ responses : assignee
+responses ||--o{ evidence
+assessments ||--o{ reports
+users ||--o{ reports : generates
+reports ||--o{ report_deliveries
+users ||--o{ report_deliveries : receives
+
+legend bottom
+  Todas las tablas tienen id UUID y tres columnas TIMESTAMP (UTC).
+  created_at y updated_at son obligatorias. deleted_at es nula mientras la fila está activa.
+  Las claves compuestas y el diccionario completo constan en modelo-de-datos.md.
+endlegend
+@enduml
