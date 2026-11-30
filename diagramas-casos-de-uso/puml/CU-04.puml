@@ -1,0 +1,13 @@
+@startuml
+left to right direction
+skinparam dpi 160
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+title CU-04. Acceder al documento oficial (RF-04)
+actor "Consultor" as Principal
+rectangle "Sistema ISO-Guía 29110" {
+  usecase "Acceder al documento oficial" as Caso
+}
+Principal -- Caso
+@enduml

@@ -1,0 +1,15 @@
+@startuml
+left to right direction
+skinparam dpi 160
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+title CU-09. Calcular el porcentaje de cumplimiento (RF-09)
+actor "Evaluador" as Principal
+rectangle "Sistema ISO-Guía 29110" {
+  usecase "Calcular el porcentaje de cumplimiento" as Caso
+  usecase "Registrar la respuesta de un ítem" as Inicio
+}
+Principal -- Inicio
+Inicio ..> Caso : <<include>>
+@enduml

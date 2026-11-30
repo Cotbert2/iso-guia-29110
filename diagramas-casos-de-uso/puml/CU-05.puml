@@ -1,0 +1,13 @@
+@startuml
+left to right direction
+skinparam dpi 160
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+title CU-05. Registrar una organización o un proyecto (RF-05)
+actor "Evaluador" as Principal
+rectangle "Sistema ISO-Guía 29110" {
+  usecase "Registrar una organización o un proyecto" as Caso
+}
+Principal -- Caso
+@enduml

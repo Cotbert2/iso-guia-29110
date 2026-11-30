@@ -1,0 +1,13 @@
+@startuml
+left to right direction
+skinparam dpi 160
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+title CU-03. Navegar por el mapa de la familia ISO/IEC 29110 (RF-03)
+actor "Consultor" as Principal
+rectangle "Sistema ISO-Guía 29110" {
+  usecase "Navegar por el mapa de la familia ISO/IEC 29110" as Caso
+}
+Principal -- Caso
+@enduml

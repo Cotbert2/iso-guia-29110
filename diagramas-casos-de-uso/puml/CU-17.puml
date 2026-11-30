@@ -1,0 +1,15 @@
+@startuml
+left to right direction
+skinparam dpi 160
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+title CU-17. Enviar el reporte de evaluación por correo electrónico (RF-17)
+actor "Evaluador" as Principal
+actor "Servicio de correo" as Correo
+rectangle "Sistema ISO-Guía 29110" {
+  usecase "Enviar el reporte de evaluación por correo electrónico" as Caso
+}
+Principal -- Caso
+Caso -- Correo
+@enduml

@@ -1,0 +1,13 @@
+@startuml
+left to right direction
+skinparam dpi 160
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+title CU-02. Consultar la ficha de una norma (RF-02)
+actor "Consultor" as Principal
+rectangle "Sistema ISO-Guía 29110" {
+  usecase "Consultar la ficha de una norma" as Caso
+}
+Principal -- Caso
+@enduml

@@ -1,0 +1,17 @@
+@startuml
+left to right direction
+skinparam dpi 160
+skinparam monochrome true
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+title CU-10. Asignar el estado de aplicación (RF-10)
+actor "Evaluador" as Principal
+rectangle "Sistema ISO-Guía 29110" {
+  usecase "Asignar el estado de aplicación" as Caso
+  usecase "Calcular el porcentaje de cumplimiento" as Inicio
+  usecase "Registrar la respuesta de un ítem" as Registro
+}
+Principal -- Registro
+Inicio ..> Caso : <<include>>
+Registro ..> Inicio : <<include>>
+@enduml
