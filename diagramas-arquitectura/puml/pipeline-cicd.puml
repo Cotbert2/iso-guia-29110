@@ -1,0 +1,47 @@
+@startuml
+title ISO-Guía 29110 · Pipeline CI/CD propuesto
+skinparam dpi 150
+skinparam shadowing false
+
+start
+:GitHub Actions recibe un cambio en Git;
+:Instalar dependencias con pnpm;
+if (¿Instalación correcta?) then (Sí)
+  :Ejecutar Jest, Vitest y pruebas de integración;
+else (No)
+  :Registrar fallo;
+  stop
+endif
+if (¿Pruebas correctas?) then (Sí)
+  :Compilar Angular y construir la imagen de NestJS;
+else (No)
+  :Registrar fallo;
+  stop
+endif
+if (¿Compilación correcta?) then (Sí)
+  :Levantar un entorno de prueba con PostgreSQL;
+  :Ejecutar las pruebas de navegador con Playwright;
+else (No)
+  :Registrar fallo;
+  stop
+endif
+if (¿Playwright pasa?) then (Sí)
+  if (¿Versión autorizada para publicar?) then (Sí)
+    fork
+      :Publicar Angular en Amplify Hosting;
+    fork again
+      :Actualizar NestJS en EC2 con Docker Compose;
+    end fork
+  else (No)
+    :Registrar resultado de CI;
+  endif
+else (No)
+  :Guardar el reporte de Playwright\ny detener la publicación;
+endif
+stop
+
+legend bottom
+  Terraform se ejecuta en un flujo separado de aprovisionamiento.
+  El equipo revisa terraform plan antes de aplicar cambios de infraestructura.
+endlegend
+@enduml

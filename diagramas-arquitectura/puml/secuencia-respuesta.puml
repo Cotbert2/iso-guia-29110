@@ -1,0 +1,47 @@
+@startuml
+title ISO-Guía 29110 · Registrar respuesta y actualizar resultados
+skinparam dpi 150
+skinparam shadowing false
+autonumber
+actor Evaluador
+boundary "Angular" as fe
+control "API NestJS" as api
+control "Caso de uso\nRegistrar respuesta" as usecase
+participant "Dominio\nReglas de cumplimiento" as domain
+database PostgreSQL as db
+
+Evaluador -> fe : Marcar un ítem
+fe -> api : Guardar respuesta\nAuthorization: Bearer <JWT>
+api -> api : Verificar firma y vigencia del JWT
+opt JWT válido
+  api -> db : Consultar sesión y usuario por separado
+  db --> api : Sesión y rol vigente
+end
+alt Acceso rechazado
+  api --> fe : 401 o 403
+  fe --> Evaluador : Mostrar error de acceso
+else Acceso autorizado
+  api -> usecase : Registrar respuesta
+  group Transacción mediante el adaptador TypeORM
+    usecase -> db : Bloquear la evaluación y verificar que siga abierta
+    alt Evaluación modificable
+      usecase -> db : Guardar respuesta y cargar conteos
+      db --> usecase : Conteos de la evaluación
+      usecase -> domain : Calcular porcentaje y clasificar estado
+      domain --> usecase : Porcentaje y estado
+      usecase -> db : Actualizar resultados y confirmar transacción
+      usecase --> api : Resultado actualizado
+    else Evaluación cerrada o inaccesible
+      usecase -> db : Revertir transacción
+      usecase --> api : Cambio rechazado
+    end
+  end
+  alt Cambio confirmado
+    api --> fe : Respuesta guardada, porcentaje y estado
+    fe --> Evaluador : Actualizar lista y resultado del tablero
+  else Cambio rechazado
+    api --> fe : Error de operación
+    fe --> Evaluador : Mostrar error sin aplicar el cambio
+  end
+end
+@enduml

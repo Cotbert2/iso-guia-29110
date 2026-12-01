@@ -1,0 +1,37 @@
+@startuml
+title ISO-Guía 29110 · Componentes y dependencias
+skinparam dpi 150
+skinparam shadowing false
+skinparam linetype polyline
+
+package "Frontend · Angular" {
+  component "Presentación\nAcceso, biblioteca, listas, tablero,\nhistorial, reportes y administración" as fe_ui
+  component "Aplicación\nCasos de uso del cliente" as fe_app
+  component "Dominio\nModelos y criterios de filtrado" as fe_domain
+  interface "Puerto de acceso a la API" as fe_port
+  component "Infraestructura\nAdaptador HTTP" as fe_http
+  fe_ui --> fe_app
+  fe_app --> fe_domain
+  fe_app --> fe_port
+  fe_http ..|> fe_port
+}
+
+package "Backend · NestJS" {
+  component "Presentación\nControladores API y guards de acceso" as be_ui
+  component "Aplicación\nIdentidad y sesiones, catálogo, evaluaciones,\nreportes y administración" as be_app
+  component "Dominio\nEvaluaciones y reglas de cumplimiento" as be_domain
+  interface "Puertos de persistencia,\narchivos y correo" as be_ports
+  component "Infraestructura\nAdaptadores TypeORM, S3 y SES" as be_infra
+  be_ui --> be_app
+  be_app --> be_domain
+  be_app --> be_ports
+  be_infra ..|> be_ports
+}
+
+fe_http -[#2266AA]-> be_ui : HTTPS · solicitudes en ejecución
+
+legend bottom
+  Las flechas internas indican dependencias del código.
+  La flecha azul indica comunicación entre aplicaciones.
+endlegend
+@enduml
