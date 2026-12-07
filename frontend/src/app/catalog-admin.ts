@@ -49,40 +49,40 @@ type Item = {
   ],
   template: `
     <p-panel class="panel">
-      <h2>Administración del catálogo</h2>
-      @if (!standardEditorVisible() && error()) {
+      <header class="catalog-admin-heading">
+        <h2>Administración del catálogo</h2>
+        <div class="actions">
+          <button
+            pButton
+            severity="secondary"
+            outlined
+            type="button"
+            [disabled]="busy()"
+            (click)="openFamilyEditor()"
+          >
+            <span pButtonIcon class="pi pi-folder-plus" aria-hidden="true"></span>
+            <span pButtonLabel>Crear familia</span>
+          </button>
+          <button
+            pButton
+            severity="contrast"
+            type="button"
+            [disabled]="busy()"
+            (click)="openStandardEditor()"
+          >
+            <span pButtonIcon class="pi pi-book" aria-hidden="true"></span>
+            <span pButtonLabel>Gestionar normas</span>
+          </button>
+        </div>
+      </header>
+      @if (!standardEditorVisible() && !familyEditorVisible() && error()) {
         <p-message severity="error">{{ error() }}</p-message>
       }
       @if (saved()) {
         <p-message severity="success" role="status">{{ saved() }}</p-message>
       }
-      <button pButton severity="secondary" type="button" (click)="loadFamilies()">
-        Cargar familias
-      </button>
-      <form class="fields" (ngSubmit)="addFamily()">
-        <label
-          >Nueva familia
-          <p-iconfield iconPosition="left" class="icon-form-field">
-            <p-inputicon class="pi pi-folder" aria-hidden="true" />
-            <input pInputText name="newFamily" [(ngModel)]="familyName" required /></p-iconfield
-        ></label>
-        <button pButton severity="secondary" [disabled]="busy()">
-          <span pButtonIcon class="pi pi-plus" aria-hidden="true"></span>
-          <span pButtonLabel>Crear familia</span>
-        </button>
-      </form>
-      <div class="actions catalog-standard-actions">
-        <button
-          pButton
-          severity="secondary"
-          type="button"
-          [disabled]="busy()"
-          (click)="openStandardEditor()"
-        >
-          <span pButtonIcon class="pi pi-book" aria-hidden="true"></span>
-          <span pButtonLabel>Gestionar normas</span>
-        </button>
-        @if (selectedStandard(); as entry) {
+      @if (selectedStandard(); as entry) {
+        <div class="actions catalog-standard-actions">
           <span>{{ entry.code }} · {{ entry.title }}</span>
           <button
             pButton
@@ -94,8 +94,53 @@ type Item = {
           >
             Dar de baja norma
           </button>
+        </div>
+      }
+      <p-dialog
+        header="Crear familia"
+        [visible]="familyEditorVisible()"
+        (visibleChange)="!$event && closeFamilyEditor()"
+        [modal]="true"
+        [draggable]="false"
+        [resizable]="false"
+        [closable]="!busy()"
+        [closeOnEscape]="!busy()"
+        [style]="{ width: '28rem', maxWidth: 'calc(100vw - 2rem)' }"
+        closeAriaLabel="Cerrar formulario de familia"
+      >
+        @if (error(); as message) {
+          <p-message severity="error">{{ message }}</p-message>
         }
-      </div>
+        <form class="stack" (ngSubmit)="addFamily()">
+          <label>
+            Nombre de la familia
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-folder" aria-hidden="true" />
+              <input pInputText name="newFamily" [(ngModel)]="familyName" required />
+            </p-iconfield>
+          </label>
+          <div class="actions standard-editor-actions">
+            <button
+              pButton
+              text
+              severity="secondary"
+              type="button"
+              [disabled]="busy()"
+              (click)="closeFamilyEditor()"
+            >
+              Cancelar
+            </button>
+            <button
+              pButton
+              severity="contrast"
+              type="submit"
+              [disabled]="busy() || !familyName.trim()"
+            >
+              Crear familia
+            </button>
+          </div>
+        </form>
+      </p-dialog>
       <p-dialog
         header="Gestionar norma"
         [visible]="standardEditorVisible()"
@@ -452,6 +497,7 @@ export class CatalogAdmin {
   readonly saved = signal('');
   readonly busy = signal(false);
   readonly standardEditorVisible = signal(false);
+  readonly familyEditorVisible = signal(false);
   familyName = '';
   selectedId = '';
   standard = {
@@ -494,14 +540,26 @@ export class CatalogAdmin {
     );
   }
 
+  openFamilyEditor() {
+    this.error.set('');
+    this.saved.set('');
+    this.familyEditorVisible.set(true);
+  }
+
+  closeFamilyEditor() {
+    this.familyEditorVisible.set(false);
+    this.familyName = '';
+    this.error.set('');
+  }
+
   addFamily() {
     return this.run(async () => {
       const result = await this.api.write<Family>('POST', 'admin/catalog/families', {
-        name: this.familyName,
+        name: this.familyName.trim(),
       });
       this.families.update((items) => [...items, result]);
       this.standard.family_id = result.id;
-      this.familyName = '';
+      this.closeFamilyEditor();
       this.saved.set('Familia creada.');
     });
   }
@@ -524,7 +582,7 @@ export class CatalogAdmin {
 
   async openStandardEditor() {
     this.error.set('');
-    if (this.families().length === 0) await this.loadFamilies();
+    await this.loadFamilies();
     if (this.error()) return;
     await this.selectStandard();
     if (!this.error()) this.standardEditorVisible.set(true);
