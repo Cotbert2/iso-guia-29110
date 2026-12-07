@@ -1,7 +1,23 @@
+import { FileUpload } from 'primeng/fileupload';
+import { ConfirmationService } from 'primeng/api';
+import { ToolbarModule } from 'primeng/toolbar';
+import { TableModule } from 'primeng/table';
+import { ProgressBar } from 'primeng/progressbar';
+import { PasswordModule } from 'primeng/password';
+import { Panel } from 'primeng/panel';
+import { MultiSelect } from 'primeng/multiselect';
+import { MessageModule } from 'primeng/message';
+import { InputNumberModule } from 'primeng/inputnumber';
+import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ButtonModule } from 'primeng/button';
+import { CardModule } from 'primeng/card';
+import { InputTextModule } from 'primeng/inputtext';
+import { Select } from 'primeng/select';
+import { TagModule } from 'primeng/tag';
 import {
   displayStatus,
   type Actor,
@@ -20,10 +36,32 @@ import { PortalApi } from './infrastructure/portal-api';
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, DatePipe, DecimalPipe, CatalogAdmin],
+  imports: [
+    FormsModule,
+    DatePipe,
+    DecimalPipe,
+    CatalogAdmin,
+    ButtonModule,
+    CardModule,
+    InputTextModule,
+    TagModule,
+    Select,
+    ConfirmDialogModule,
+    FileUpload,
+    InputNumberModule,
+    MessageModule,
+    MultiSelect,
+    Panel,
+    PasswordModule,
+    ProgressBar,
+    TableModule,
+    ToolbarModule,
+  ],
   templateUrl: './app.html',
+  providers: [ConfirmationService],
 })
 export class App {
+  private readonly confirmation = inject(ConfirmationService);
   private readonly api = inject(PortalApi);
   private readonly portal = new PortalUseCases(this.api);
   private busyOperations = 0;
@@ -59,6 +97,29 @@ export class App {
   readonly deliveries = signal<Delivery[]>([]);
   readonly reportId = signal('');
   readonly compared = signal<Assessment[]>([]);
+  readonly recipientOptions = computed(() =>
+    this.users().map((user) => ({
+      id: user.id,
+      label: `${user.name} · ${user.email}`,
+    })),
+  );
+  readonly reportFormats = ['PDF', 'XLSX'];
+  readonly subjectTypes = [
+    { value: 'organization', label: 'Organización' },
+    { value: 'project', label: 'Proyecto' },
+  ];
+  readonly roles = [
+    { value: 'consultant', label: 'Consultor' },
+    { value: 'evaluator', label: 'Evaluador' },
+    { value: 'administrator', label: 'Administrador' },
+  ];
+  readonly standardOptions = computed(() =>
+    this.standards().map((entry) => ({
+      id: entry.id,
+      label: `${entry.code} · ${entry.title}`,
+    })),
+  );
+  readonly percentNumber = Number;
   readonly processes = computed(() => {
     const names = new Map<string, string>();
     for (const entry of this.detail()?.processes ?? []) {
@@ -75,6 +136,13 @@ export class App {
     { value: 'P', label: 'Cumple parcialmente' },
     { value: 'NC', label: 'No cumple' },
     { value: 'NA', label: 'No aplica' },
+  ];
+  readonly processFilters = computed(() => [{ id: '', name: 'Todos' }, ...this.processes()]);
+  readonly responseFilters = [
+    { value: '', label: 'Todas' },
+    { value: 'pending', label: 'Pendientes' },
+    { value: 'gap', label: 'Brechas' },
+    ...this.responseOptions,
   ];
   readonly groupLabels: Record<string, string> = {
     overview: 'Visión general',
@@ -317,18 +385,16 @@ export class App {
     });
   }
 
-  upload(id: string, row: AnswerRow, event: Event) {
-    const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+  async upload(id: string, row: AnswerRow, file: File | undefined, uploader: FileUpload) {
     if (!file) return;
-    return this.run(async () => {
+    await this.run(async () => {
       const body = new FormData();
       body.append('file', file);
       await this.api.write('POST', `assessments/${id}/responses/${row.id}/evidence/file`, body);
-      input.value = '';
       await this.loadDetail(id);
       await this.loadHistory();
     });
+    uploader.clear();
   }
 
   itemPath(row: AnswerRow) {
@@ -351,11 +417,18 @@ export class App {
   }
 
   closeAssessment(id: string) {
-    if (!window.confirm('¿Cerrar esta evaluación?')) return;
-    return this.run(async () => {
-      await this.api.write('POST', `assessments/${id}/close`);
-      await this.loadDetail(id);
-      await this.loadHistory();
+    this.confirmation.confirm({
+      header: 'Cerrar evaluación',
+      message: 'Después del cierre, las respuestas quedan protegidas frente a edición.',
+      acceptLabel: 'Cerrar evaluación',
+      rejectLabel: 'Cancelar',
+      rejectButtonStyleClass: 'p-button-secondary p-button-text',
+      accept: () =>
+        void this.run(async () => {
+          await this.api.write('POST', `assessments/${id}/close`);
+          await this.loadDetail(id);
+          await this.loadHistory();
+        }),
     });
   }
 
@@ -441,10 +514,17 @@ export class App {
   }
 
   deactivateUser(userId: string) {
-    if (!window.confirm('¿Dar de baja esta cuenta?')) return;
-    return this.run(async () => {
-      await this.api.write('DELETE', `users/${userId}`);
-      this.users.set(await this.api.get<Actor[]>('users'));
+    this.confirmation.confirm({
+      header: 'Dar de baja cuenta',
+      message: 'La cuenta perderá acceso y sus sesiones se revocarán.',
+      acceptLabel: 'Dar de baja',
+      rejectLabel: 'Cancelar',
+      rejectButtonStyleClass: 'p-button-secondary p-button-text',
+      accept: () =>
+        void this.run(async () => {
+          await this.api.write('DELETE', `users/${userId}`);
+          this.users.set(await this.api.get<Actor[]>('users'));
+        }),
     });
   }
 }

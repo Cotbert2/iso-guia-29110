@@ -1,5 +1,13 @@
-import { Component, inject, input, output, signal } from '@angular/core';
+import { ConfirmationService } from 'primeng/api';
+import { InputNumberModule } from 'primeng/inputnumber';
+import { SelectModule } from 'primeng/select';
+import { MessageModule } from 'primeng/message';
+import { PanelModule } from 'primeng/panel';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { ButtonModule } from 'primeng/button';
+import { InputTextModule } from 'primeng/inputtext';
+import { TextareaModule } from 'primeng/textarea';
 import type { Standard } from './application/portal';
 import { PortalApi } from './infrastructure/portal-api';
 
@@ -23,167 +31,281 @@ type Item = {
 
 @Component({
   selector: 'app-catalog-admin',
-  imports: [FormsModule],
+  imports: [
+    FormsModule,
+    ButtonModule,
+    InputTextModule,
+    TextareaModule,
+    PanelModule,
+    MessageModule,
+    SelectModule,
+    InputNumberModule,
+  ],
   template: `
-    <section class="panel">
+    <p-panel class="panel">
       <h2>Administración del catálogo</h2>
       @if (error()) {
-        <p role="alert" class="error">{{ error() }}</p>
+        <p-message severity="error">{{ error() }}</p-message>
       }
       @if (saved()) {
-        <p role="status">{{ saved() }}</p>
+        <p-message severity="success" role="status">{{ saved() }}</p-message>
       }
-      <button type="button" (click)="loadFamilies()">Cargar familias</button>
+      <button pButton severity="secondary" type="button" (click)="loadFamilies()">
+        Cargar familias
+      </button>
       <form class="fields" (ngSubmit)="addFamily()">
-        <label>Nueva familia <input name="newFamily" [(ngModel)]="familyName" required /></label>
-        <button [disabled]="busy()">Crear familia</button>
+        <label
+          >Nueva familia <input pInputText name="newFamily" [(ngModel)]="familyName" required
+        /></label>
+        <button pButton severity="secondary" [disabled]="busy()">
+          <span pButtonIcon class="pi pi-plus" aria-hidden="true"></span>
+          <span pButtonLabel>Crear familia</span>
+        </button>
       </form>
-      <details>
-        <summary>Norma</summary>
+      <p-panel header="Norma" [toggleable]="true" [collapsed]="true" class="subpanel">
         <div class="fields">
           <label
             >Editar norma
-            <select [(ngModel)]="selectedId" (change)="selectStandard()">
-              <option value="">Nueva norma</option>
-              @for (item of standards(); track item.id) {
-                <option [value]="item.id">{{ item.code }} · {{ item.title }}</option>
-              }
-            </select></label
-          >
+            <p-select
+              ariaLabel="Editar norma"
+              [options]="standardOptions()"
+              optionLabel="label"
+              optionValue="id"
+              [(ngModel)]="selectedId"
+              (onChange)="selectStandard()"
+          /></label>
         </div>
         <form class="fields" (ngSubmit)="saveStandard()">
           <label
             >Familia
-            <select name="family" [(ngModel)]="standard.family_id" required>
-              <option value="">Seleccionar</option>
-              @for (family of families(); track family.id) {
-                <option [value]="family.id">{{ family.name }}</option>
-              }
-            </select></label
-          >
-          <label>Código <input name="code" [(ngModel)]="standard.code" required /></label>
-          <label>Título <input name="title" [(ngModel)]="standard.title" required /></label>
-          <label>Edición <input name="edition" [(ngModel)]="standard.edition" required /></label>
+            <p-select
+              name="family"
+              ariaLabel="Familia"
+              [options]="families()"
+              optionLabel="name"
+              optionValue="id"
+              [(ngModel)]="standard.family_id"
+              required
+          /></label>
+          <label
+            >Código <input pInputText name="code" [(ngModel)]="standard.code" required
+          /></label>
+          <label
+            >Título <input pInputText name="title" [(ngModel)]="standard.title" required
+          /></label>
+          <label
+            >Edición <input pInputText name="edition" [(ngModel)]="standard.edition" required
+          /></label>
           <label
             >Categoría
-            <select name="type" [(ngModel)]="standard.type">
-              <option value="guide">Guía</option>
-              <option value="overview">Visión general</option>
-              <option value="profile">Perfil</option>
-              <option value="assessment_certification">Evaluación y certificación</option>
-            </select></label
-          >
+            <p-select
+              name="type"
+              ariaLabel="Categoría"
+              [options]="categories"
+              optionLabel="label"
+              optionValue="value"
+              [(ngModel)]="standard.type"
+          /></label>
           <label
             >Enlace oficial
-            <input name="url" [(ngModel)]="standard.official_url" type="url" required
+            <input pInputText name="url" [(ngModel)]="standard.official_url" type="url" required
           /></label>
           <label
             >Tipo de acceso
-            <select name="access" [(ngModel)]="standard.access_type">
-              <option value="free">Gratuito</option>
-              <option value="paid">De pago</option>
-              <option value="institutional">Institucional</option>
-            </select></label
-          >
+            <p-select
+              name="access"
+              ariaLabel="Tipo de acceso"
+              [options]="accessTypes"
+              optionLabel="label"
+              optionValue="value"
+              [(ngModel)]="standard.access_type"
+          /></label>
           <label
-            >Introducción <textarea name="intro" [(ngModel)]="standard.introduction"></textarea>
+            >Introducción
+            <textarea pTextarea name="intro" [(ngModel)]="standard.introduction"></textarea>
           </label>
-          <button [disabled]="busy()">Guardar norma</button>
+          <button pButton severity="secondary" [disabled]="busy()">
+            <span pButtonIcon class="pi pi-save" aria-hidden="true"></span>
+            <span pButtonLabel>Guardar norma</span>
+          </button>
         </form>
         @if (selectedId) {
-          <button type="button" [disabled]="busy()" (click)="archive('standards', selectedId)">
+          <button
+            pButton
+            severity="secondary"
+            type="button"
+            [disabled]="busy()"
+            (click)="archive('standards', selectedId)"
+          >
             Dar de baja norma
           </button>
         }
-      </details>
+      </p-panel>
       @if (selectedId) {
-        <details>
-          <summary>Apartados de la norma</summary>
+        <p-panel
+          header="Apartados de la norma"
+          [toggleable]="true"
+          [collapsed]="true"
+          class="subpanel"
+        >
           <ul>
             @for (entry of sections(); track entry.id) {
               <li>
                 {{ entry.code }} · {{ entry.name }}
-                <button (click)="section = { ...entry, parent_id: entry.parent_id ?? '' }">
+                <button
+                  pButton
+                  severity="secondary"
+                  (click)="section = { ...entry, parent_id: entry.parent_id ?? '' }"
+                >
                   Editar apartado
                 </button>
-                <button (click)="archive('sections', entry.id)">Dar de baja apartado</button>
+                <button pButton severity="secondary" (click)="archive('sections', entry.id)">
+                  Dar de baja apartado
+                </button>
               </li>
             }
           </ul>
           <form class="fields" (ngSubmit)="saveSection()">
-            <label>Código <input name="sectionCode" [(ngModel)]="section.code" required /></label>
-            <label>Nombre <input name="sectionName" [(ngModel)]="section.name" required /></label>
+            <label
+              >Código <input pInputText name="sectionCode" [(ngModel)]="section.code" required
+            /></label>
+            <label
+              >Nombre <input pInputText name="sectionName" [(ngModel)]="section.name" required
+            /></label>
             <label
               >Tipo
-              <select name="sectionType" [(ngModel)]="section.type">
-                <option value="section">Sección</option>
-                <option value="process">Proceso</option>
-                <option value="activity">Actividad</option>
-                <option value="task">Tarea</option>
-              </select></label
-            >
+              <p-select
+                name="sectionType"
+                ariaLabel="Tipo de apartado"
+                [options]="sectionTypes"
+                optionLabel="label"
+                optionValue="value"
+                [(ngModel)]="section.type"
+            /></label>
             <label
               >Apartado padre
-              <select name="parent" [(ngModel)]="section.parent_id">
-                <option value="">Ninguno</option>
-                @for (entry of sections(); track entry.id) {
-                  <option [value]="entry.id">{{ entry.code }} · {{ entry.name }}</option>
-                }
-              </select></label
-            >
-            <label
-              >Orden
-              <input name="sectionOrder" type="number" min="0" [(ngModel)]="section.sort_order"
+              <p-select
+                name="parent"
+                ariaLabel="Apartado padre"
+                [options]="parentOptions()"
+                optionLabel="label"
+                optionValue="id"
+                [(ngModel)]="section.parent_id"
             /></label>
-            <button [disabled]="busy()">Guardar apartado</button>
+            <div class="filter-field">
+              <label for="section-order">Orden</label>
+              <p-inputnumber
+                inputId="section-order"
+                name="sectionOrder"
+                [min]="0"
+                [useGrouping]="false"
+                [(ngModel)]="section.sort_order"
+              />
+            </div>
+            <button pButton severity="secondary" [disabled]="busy()">
+              <span pButtonIcon class="pi pi-save" aria-hidden="true"></span>
+              <span pButtonLabel>Guardar apartado</span>
+            </button>
           </form>
-        </details>
-        <details>
-          <summary>Ítems de verificación</summary>
+        </p-panel>
+        <p-panel
+          header="Ítems de verificación"
+          [toggleable]="true"
+          [collapsed]="true"
+          class="subpanel"
+        >
           <ul>
             @for (entry of items(); track entry.id) {
               <li>
                 {{ entry.code }} · {{ entry.statement }}
-                <button (click)="item = { ...entry }">Editar ítem</button>
-                <button (click)="archive('items', entry.id)">Dar de baja ítem</button>
+                <button pButton severity="secondary" (click)="item = { ...entry }">
+                  Editar ítem
+                </button>
+                <button pButton severity="secondary" (click)="archive('items', entry.id)">
+                  Dar de baja ítem
+                </button>
               </li>
             }
           </ul>
           <form class="fields" (ngSubmit)="saveItem()">
             <label
               >Apartado
-              <select name="itemSection" [(ngModel)]="item.section_id" required>
-                <option value="">Seleccionar</option>
-                @for (entry of sections(); track entry.id) {
-                  <option [value]="entry.id">{{ entry.code }} · {{ entry.name }}</option>
-                }
-              </select></label
-            >
-            <label>Código <input name="itemCode" [(ngModel)]="item.code" required /></label>
+              <p-select
+                name="itemSection"
+                ariaLabel="Apartado"
+                [options]="sectionOptions()"
+                optionLabel="label"
+                optionValue="id"
+                [(ngModel)]="item.section_id"
+                required
+            /></label>
+            <label
+              >Código <input pInputText name="itemCode" [(ngModel)]="item.code" required
+            /></label>
             <label
               >Enunciado
-              <textarea name="statement" [(ngModel)]="item.statement" required></textarea>
+              <textarea pTextarea name="statement" [(ngModel)]="item.statement" required></textarea>
             </label>
             <label
-              >Producto esperado <input name="product" [(ngModel)]="item.expected_work_product"
+              >Producto esperado
+              <input pInputText name="product" [(ngModel)]="item.expected_work_product"
             /></label>
-            <label
-              >Orden <input name="itemOrder" type="number" min="0" [(ngModel)]="item.sort_order"
-            /></label>
-            <button [disabled]="busy()">Guardar ítem</button>
+            <div class="filter-field">
+              <label for="item-order">Orden</label>
+              <p-inputnumber
+                inputId="item-order"
+                name="itemOrder"
+                [min]="0"
+                [useGrouping]="false"
+                [(ngModel)]="item.sort_order"
+              />
+            </div>
+            <button pButton severity="secondary" [disabled]="busy()">
+              <span pButtonIcon class="pi pi-save" aria-hidden="true"></span>
+              <span pButtonLabel>Guardar ítem</span>
+            </button>
           </form>
-        </details>
+        </p-panel>
       }
-    </section>
+    </p-panel>
   `,
 })
 export class CatalogAdmin {
+  private readonly confirmation = inject(ConfirmationService);
   private readonly api = inject(PortalApi);
   readonly standards = input.required<Standard[]>();
   readonly changed = output<void>();
   readonly families = signal<Family[]>([]);
   readonly sections = signal<Section[]>([]);
   readonly items = signal<Item[]>([]);
+  readonly standardOptions = computed(() => [
+    { id: '', label: 'Nueva norma' },
+    ...this.standards().map((entry) => ({ id: entry.id, label: `${entry.code} · ${entry.title}` })),
+  ]);
+  readonly sectionOptions = computed(() =>
+    this.sections().map((entry) => ({
+      id: entry.id,
+      label: `${entry.code} · ${entry.name}`,
+    })),
+  );
+  readonly parentOptions = computed(() => [{ id: '', label: 'Ninguno' }, ...this.sectionOptions()]);
+  readonly categories = [
+    { value: 'guide', label: 'Guía' },
+    { value: 'overview', label: 'Visión general' },
+    { value: 'profile', label: 'Perfil' },
+    { value: 'assessment_certification', label: 'Evaluación y certificación' },
+  ];
+  readonly accessTypes = [
+    { value: 'free', label: 'Gratuito' },
+    { value: 'paid', label: 'De pago' },
+    { value: 'institutional', label: 'Institucional' },
+  ];
+  readonly sectionTypes = [
+    { value: 'section', label: 'Sección' },
+    { value: 'process', label: 'Proceso' },
+    { value: 'activity', label: 'Actividad' },
+    { value: 'task', label: 'Tarea' },
+  ];
   readonly error = signal('');
   readonly saved = signal('');
   readonly busy = signal(false);
@@ -319,14 +441,21 @@ export class CatalogAdmin {
   }
 
   archive(kind: string, id: string) {
-    if (!window.confirm('¿Dar de baja este registro?')) return;
-    return this.run(async () => {
-      await this.api.write('DELETE', `admin/catalog/${kind}/${id}`);
-      if (kind === 'standards') {
-        this.selectedId = '';
-        this.changed.emit();
-      } else await this.loadChecklist();
-      this.saved.set('Registro dado de baja.');
+    this.confirmation.confirm({
+      header: 'Dar de baja registro',
+      message: 'El registro dejará de mostrarse en el catálogo activo.',
+      acceptLabel: 'Dar de baja',
+      rejectLabel: 'Cancelar',
+      rejectButtonStyleClass: 'p-button-secondary p-button-text',
+      accept: () =>
+        void this.run(async () => {
+          await this.api.write('DELETE', `admin/catalog/${kind}/${id}`);
+          if (kind === 'standards') {
+            this.selectedId = '';
+            this.changed.emit();
+          } else await this.loadChecklist();
+          this.saved.set('Registro dado de baja.');
+        }),
     });
   }
 }

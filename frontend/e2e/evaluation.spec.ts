@@ -39,7 +39,7 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   await expect(page.getByRole('heading', { name: 'Guía del Perfil Básico' })).toBeVisible();
   const sheetMs = Math.round(performance.now() - sheetStart);
   await page.getByRole('button', { name: 'Evaluar norma' }).click();
-  await page.getByText('Registrar organización o proyecto', { exact: true }).click();
+  await page.locator('p-panel.subject-panel').getByRole('button', { expanded: false }).click();
   const subjectName = `Equipo ${randomUUID()}`;
   await page.getByLabel('Nombre', { exact: true }).fill(subjectName);
   await page.getByRole('button', { name: 'Registrar', exact: true }).click();
@@ -63,12 +63,21 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   console.log(`Local Chromium timings: sheet ${sheetMs} ms; checklist ${checklistMs} ms`);
   await partial.click();
   await expect(page.getByText('Cumplimiento actual: 0.75 %')).toBeVisible();
-  await item.getByText('Observaciones y evidencias').click();
+  const responseFilter = page.getByRole('combobox', { name: 'Filtrar por respuesta' });
+  await responseFilter.click();
+  await page.getByRole('option', { name: 'Cumple parcialmente', exact: true }).click();
+  await expect(page.locator('article')).toHaveCount(1);
+  await expect(item).toBeVisible();
+  await responseFilter.click();
+  await page.getByRole('option', { name: 'Todas', exact: true }).click();
+  await expect(page.locator('article')).toHaveCount(50);
+
+  await item.locator('p-panel.evidence-panel').getByRole('button', { expanded: false }).click();
   await item.getByLabel('Enlace de evidencia').fill('https://example.org/plan');
   await item.getByRole('button', { name: 'Adjuntar enlace' }).click();
   await expect(item.getByRole('link', { name: 'https://example.org/plan' })).toBeVisible();
 
-  await item.getByLabel('Archivo de evidencia').setInputFiles({
+  await item.locator('p-fileupload input[type=file]').setInputFiles({
     name: 'evidencia.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('Evidencia de la prueba'),
@@ -81,14 +90,16 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   const capture = process.env['ISO_SMTP_CAPTURE'];
   if (!capture) throw new Error('Run the suite through e2e/run-local.sh to capture delivery.');
   await page.getByRole('button', { name: 'Elegir destinatarios' }).click();
+  await page.locator('p-multiselect').click();
   await page
-    .getByLabel('Destinatarios')
-    .selectOption([
-      { label: 'Administración · ' + (process.env['ISO_ADMIN_EMAIL'] ?? 'admin@example.test') },
-      { label: 'Evaluador de pruebas · ' + email },
-    ]);
-  await page.getByRole('button', { name: 'Enviar reporte' }).click();
-  await expect(page.getByText(email + ' · Enviado')).toBeVisible();
+    .getByRole('option', {
+      name: 'Administración · ' + (process.env['ISO_ADMIN_EMAIL'] ?? 'admin@example.test'),
+    })
+    .click();
+  await page.getByRole('option', { name: 'Evaluador de pruebas · ' + email }).click();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Enviar reporte', exact: true }).click();
+  await expect(page.getByRole('row').filter({ hasText: email })).toContainText('Enviado');
   const messages = readFileSync(capture, 'utf8')
     .trim()
     .split('\n')
