@@ -53,7 +53,7 @@
 <p-confirmdialog />
 <p-toast position="top-right" [style]="{ maxWidth: 'calc(100vw - 2.5rem)' }" />
 <main [class.login-page]="!actor()">
-  @if (!evaluationDialog()) {
+  @if (!evaluationDialog() && !userEditorVisible()) {
     @if (error(); as message) {
       <p-message severity="error">{{ message }}</p-message>
     }
@@ -1039,10 +1039,35 @@
           }
         }
       } @else {
-        <h1>Usuarios</h1>
-        <p-panel class="panel">
-          <h2>Agregar usuario</h2>
-          <form class="fields" (ngSubmit)="addUser()">
+        <header class="evaluations-heading">
+          <h1>Usuarios</h1>
+          <button
+            pButton
+            severity="contrast"
+            type="button"
+            [disabled]="busy()"
+            (click)="openUserEditor()"
+          >
+            <span pButtonIcon class="pi pi-user-plus" aria-hidden="true"></span>
+            <span pButtonLabel>Agregar usuario</span>
+          </button>
+        </header>
+        <p-dialog
+          header="Agregar usuario"
+          [visible]="userEditorVisible()"
+          (visibleChange)="!$event && closeUserEditor()"
+          [modal]="true"
+          [draggable]="false"
+          [resizable]="false"
+          [closable]="!busy()"
+          [closeOnEscape]="!busy()"
+          [style]="{ width: '29rem', maxWidth: 'calc(100vw - 2rem)' }"
+          closeAriaLabel="Cerrar formulario de usuario"
+        >
+          @if (error(); as message) {
+            <p-message severity="error">{{ message }}</p-message>
+          }
+          <form #userForm="ngForm" class="stack" (ngSubmit)="addUser()">
             <label
               >Nombre
               <p-iconfield iconPosition="left" class="icon-form-field">
@@ -1057,6 +1082,8 @@
                   pInputText
                   name="email"
                   type="email"
+                  email
+                  autocomplete="off"
                   [(ngModel)]="newUser.email"
                   required /></p-iconfield
             ></label>
@@ -1068,6 +1095,7 @@
                   pInputText
                   name="password"
                   type="password"
+                  autocomplete="new-password"
                   minlength="12"
                   [(ngModel)]="newUser.password"
                   required /></p-iconfield
@@ -1079,6 +1107,7 @@
                 <p-select
                   name="role"
                   ariaLabel="Rol"
+                  appendTo="body"
                   [options]="roles"
                   optionLabel="label"
                   optionValue="value"
@@ -1086,9 +1115,28 @@
                 />
               </p-iconfield>
             </div>
-            <button pButton severity="contrast" [disabled]="busy()">Agregar</button>
+            <div class="actions standard-editor-actions">
+              <button
+                pButton
+                text
+                severity="secondary"
+                type="button"
+                [disabled]="busy()"
+                (click)="closeUserEditor()"
+              >
+                Cancelar
+              </button>
+              <button
+                pButton
+                severity="contrast"
+                type="submit"
+                [disabled]="busy() || userForm.invalid"
+              >
+                Agregar
+              </button>
+            </div>
           </form>
-        </p-panel>
+        </p-dialog>
         <p-panel class="panel">
           <h2>Cuentas activas</h2>
           <p-table [value]="users()" size="small" stripedRows>

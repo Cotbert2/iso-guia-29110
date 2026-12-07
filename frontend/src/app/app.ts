@@ -237,6 +237,7 @@ export class App implements OnInit {
   reportFormat = 'PDF';
   detailTab = 'checklist';
   readonly evaluationDialog = signal<'subject' | 'assessment' | null>(null);
+  readonly userEditorVisible = signal(false);
   catalogEvaluation = false;
   recipients: string[] = [];
   evidenceUrl: Record<string, string> = {};
@@ -348,6 +349,7 @@ export class App implements OnInit {
       this.tab.set('catalog');
       this.assessmentId.set(null);
       this.evaluationDialog.set(null);
+      this.closeUserEditor();
       this.groups.set([]);
       this.links.set([]);
       this.selected.set(null);
@@ -405,6 +407,7 @@ export class App implements OnInit {
     const id = route.paramMap.get('assessmentId');
     const changed = this.assessmentId() !== id;
     this.tab.set(tab);
+    if (tab !== 'users' && this.userEditorVisible()) this.closeUserEditor();
     this.assessmentId.set(id);
     if (tab !== 'evaluations' || id) {
       this.evaluationDialog.set(null);
@@ -741,9 +744,20 @@ export class App implements OnInit {
   addUser() {
     return this.run(async () => {
       await this.api.write('POST', 'users', this.newUser);
-      this.newUser = { name: '', email: '', password: '', role: 'consultant' };
+      this.closeUserEditor();
       this.users.set(await this.api.get<Actor[]>('users'));
     });
+  }
+
+  openUserEditor() {
+    this.error.set('');
+    this.userEditorVisible.set(true);
+  }
+
+  closeUserEditor() {
+    this.userEditorVisible.set(false);
+    this.newUser = { name: '', email: '', password: '', role: 'consultant' };
+    this.error.set('');
   }
 
   updateRole(userId: string, role: string) {
