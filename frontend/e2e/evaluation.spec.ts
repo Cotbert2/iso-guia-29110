@@ -99,6 +99,12 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   await partial.click();
   await expect(page.locator('p-toast').getByRole('alert')).toContainText('Respuesta guardada.');
   await expect(page.getByText('Cumplimiento actual: 0.75 %')).toBeVisible();
+  await page.getByRole('tab', { name: 'Resumen y brechas' }).click();
+  await expect(page.getByRole('img', { name: 'Cumplimiento por proceso' })).toBeVisible();
+  await expect(
+    page.getByText('Se necesitan al menos dos evaluaciones con porcentaje'),
+  ).toBeVisible();
+  await page.getByRole('tab', { name: 'Lista de verificación' }).click();
   await expect(page.getByText('1 de 67 respuestas registradas')).toBeVisible();
   await page.getByRole('button', { name: 'Ir al primer pendiente' }).click();
   await expect(page.getByText('66 ítems coinciden')).toBeVisible();
@@ -181,6 +187,20 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   await expect(page.getByRole('combobox', { name: 'Organización o proyecto' })).toHaveText(
     subjectName,
   );
+  const firstAssessment = await page
+    .getByRole('link', { name: /Continuar.*29110-5-1-2/ })
+    .getAttribute('href');
+  if (!firstAssessment) throw new Error('Missing evaluation link');
+  await page.getByRole('button', { name: 'Nueva evaluación' }).click();
+  const newEvaluation = page.getByRole('dialog', { name: 'Nueva evaluación' });
+  await newEvaluation.getByRole('combobox', { name: 'Norma' }).click();
+  await page.getByRole('option', { name: /29110-5-1-2/ }).click();
+  await newEvaluation.getByRole('button', { name: 'Crear evaluación' }).click();
+  await expect(page.getByRole('heading', { name: 'Lista de verificación' })).toBeVisible();
+  await page.goto(firstAssessment);
+  await page.getByRole('tab', { name: 'Resumen y brechas' }).click();
+  await expect(page.getByRole('img', { name: 'Cumplimiento por proceso' })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Evolución del cumplimiento' })).toBeVisible();
 });
 
 test('consultor can browse without managing accounts and its token is revoked at logout', async ({

@@ -168,16 +168,31 @@ export class PostgresAssessments implements AssessmentStore {
         manager,
         page.map(({ id }) => id),
       );
-      const processes = await manager.query(
-        `SELECT DISTINCT process_id, item_snapshot->'path' AS path FROM responses
-         WHERE assessment_id = $1 AND deleted_at IS NULL AND process_id IS NOT NULL`,
+      const processGroups = await manager.query<
+        Array<GroupCount & { path: Array<{ id: string; name: string }> }>
+      >(
+        `SELECT assessment_id, process_id, item_snapshot->'path' AS path, value, count(*)::int AS count
+         FROM responses
+         WHERE assessment_id = $1 AND deleted_at IS NULL AND process_id IS NOT NULL
+         GROUP BY assessment_id, process_id, item_snapshot->'path', value
+         ORDER BY min(position)`,
         [id],
+      );
+      const processes = Array.from(
+        new Map(
+          processGroups.map(({ process_id, path }) => [
+            process_id,
+            { process_id, path },
+          ]),
+        ).values(),
       );
       return {
         assessment,
         responses: page,
         evidence,
         processes,
+        processCompliance:
+          summarizeGroups(processGroups).byAssessment[id]?.processes ?? {},
         progress,
         more: responses.length > 50,
       };

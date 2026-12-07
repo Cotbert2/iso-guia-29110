@@ -913,24 +913,15 @@
                     <span pButtonIcon class="pi pi-filter" aria-hidden="true"></span>
                     <span pButtonLabel>Ver brechas en la lista</span>
                   </button>
-                  @if (dashboard()?.byAssessment?.[data.assessment.id]; as result) {
-                    <p-table [value]="processes()" size="small">
-                      <ng-template #header>
-                        <tr>
-                          <th scope="col">Proceso</th>
-                          <th scope="col">Cumplimiento</th>
-                        </tr>
-                      </ng-template>
-                      <ng-template #body let-process>
-                        <tr>
-                          <td>{{ process.name }}</td>
-                          <td>
-                            @let percentage = result.processes[process.id]?.percentage;
-                            {{ percentage == null ? '—' : (percentage | number: '1.0-2') + ' %' }}
-                          </td>
-                        </tr>
-                      </ng-template>
-                    </p-table>
+                  @defer (when detailTab === 'summary') {
+                    <app-assessment-charts
+                      [assessment]="data.assessment"
+                      [history]="history()"
+                      [processes]="processes()"
+                      [results]="data.processCompliance"
+                    />
+                  } @loading {
+                    <p-progressbar mode="indeterminate" aria-label="Cargando gráficos" />
                   }
                 </p-tabpanel>
                 <p-tabpanel value="reports">

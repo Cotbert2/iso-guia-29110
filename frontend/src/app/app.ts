@@ -51,6 +51,7 @@ import {
   type Subject,
 } from './application/portal';
 import { CatalogAdmin } from './catalog-admin';
+import { AssessmentCharts } from './assessment-charts';
 import { PortalUseCases, type CatalogResult } from './application/portal-use-cases';
 import { PortalApi } from './infrastructure/portal-api';
 
@@ -62,6 +63,7 @@ import { PortalApi } from './infrastructure/portal-api';
     DatePipe,
     DecimalPipe,
     CatalogAdmin,
+    AssessmentCharts,
     ButtonModule,
     CardModule,
     Chip,

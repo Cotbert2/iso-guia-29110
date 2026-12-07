@@ -348,3 +348,20 @@ button[aria-pressed='true'] {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.assessment-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+  align-items: start;
+  gap: 1.5rem;
+  margin-block-start: 1rem;
+}
+
+.assessment-charts section {
+  min-width: 0;
+}
+
+.assessment-charts p-chart {
+  display: block;
+  margin-block: 0.75rem;
+}
