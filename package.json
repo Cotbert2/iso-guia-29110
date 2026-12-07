@@ -1,0 +1,11 @@
+{
+  "name": "iso-guia-29110",
+  "private": true,
+  "packageManager": "pnpm@11.12.0",
+  "scripts": {
+    "prepare": "husky"
+  },
+  "devDependencies": {
+    "husky": "9.1.7"
+  }
+}
