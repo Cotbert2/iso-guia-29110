@@ -8,8 +8,8 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel('Correo electrónico').fill(email);
   await page.getByLabel('Contraseña').fill(password);
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
-  await expect(page.getByRole('heading', { name: 'Biblioteca' })).toBeVisible();
-  await expect(page).toHaveURL(/\/biblioteca$/);
+  await expect(page.getByRole('heading', { name: 'Evaluaciones' })).toBeVisible();
+  await expect(page).toHaveURL(/\/evaluaciones$/);
 }
 
 test('evaluates a checklist, adds evidence, and exports the same result', async ({
@@ -36,7 +36,13 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
 
   await signIn(page, email, password);
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Biblioteca' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Evaluaciones' })).toBeVisible();
+  await page.getByRole('link', { name: 'Biblioteca', exact: true }).click();
+  const search = page.getByLabel('Buscar normas');
+  await search.fill('perfil basico');
+  await expect(page.getByRole('button', { name: /29110-5-1-2/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /29110-5-1-1/ })).toBeHidden();
+  await search.clear();
   const standardButton = page.getByRole('button', { name: /29110-5-1-2/ });
   await standardButton.scrollIntoViewIfNeeded();
   const cards = page.locator('p-card.catalog-group');
@@ -56,16 +62,18 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   expect(await cardPositions()).toEqual(initialPositions);
   await standardButton.click();
   await expect(sheet).toBeVisible();
-  await page.getByRole('button', { name: 'Evaluar norma' }).click();
+  await sheet.getByRole('button', { name: 'Evaluar esta norma' }).click();
   await expect(page).toHaveURL(/\/evaluaciones$/);
-  await page.getByRole('button', { name: 'Registrar organización o proyecto' }).click();
   const registration = page.getByRole('dialog', { name: 'Registrar organización o proyecto' });
+  const creation = page.getByRole('dialog', { name: 'Nueva evaluación' });
+  await expect(registration.or(creation)).toBeVisible();
+  if (await creation.isVisible()) {
+    await creation.getByRole('button', { name: 'Registrar organización o proyecto' }).click();
+  }
   const subjectName = `Equipo ${randomUUID()}`;
   await registration.getByLabel('Nombre', { exact: true }).fill(subjectName);
   await registration.getByRole('button', { name: 'Registrar', exact: true }).click();
   await expect(registration).toBeHidden();
-  await page.getByRole('button', { name: 'Nueva evaluación' }).click();
-  const creation = page.getByRole('dialog', { name: 'Nueva evaluación' });
   await creation.getByRole('button', { name: 'Crear evaluación' }).click();
   await expect(page).toHaveURL(/\/evaluaciones\/[^/]+$/);
   await expect(page.getByRole('combobox', { name: 'Organización o proyecto' })).toBeHidden();
@@ -75,10 +83,9 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   await expect(page.getByRole('heading', { name: 'Guía del Perfil Básico' })).toBeVisible();
   const checklistStart = performance.now();
   // First click from an open standards sheet. The second click is the answer below.
-  await page.getByRole('button', { name: 'Evaluar para ' + subjectName }).click();
-  const item = page
-    .locator('article')
-    .filter({ has: page.getByRole('heading', { name: /^GP\.1\.1 ·/ }) });
+  await sheet.getByRole('button', { name: 'Continuar evaluación' }).click();
+  const checklistRows = page.locator('.checklist-table tbody tr');
+  const item = checklistRows.filter({ has: page.getByText('GP.1.1', { exact: true }) });
   const partial = item.getByRole('button', { name: 'Cumple parcialmente' });
   await expect(partial).toBeVisible();
   const checklistMs = Math.round(performance.now() - checklistStart);
@@ -92,29 +99,39 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   await partial.click();
   await expect(page.locator('p-toast').getByRole('alert')).toContainText('Respuesta guardada.');
   await expect(page.getByText('Cumplimiento actual: 0.75 %')).toBeVisible();
+  await expect(page.getByText('1 de 67 respuestas registradas')).toBeVisible();
+  await page.getByRole('button', { name: 'Ir al primer pendiente' }).click();
+  await expect(page.getByText('66 ítems coinciden')).toBeVisible();
+  await expect(checklistRows.first()).toContainText('GP.1.2');
+  await expect(
+    checklistRows.first().getByRole('button', { name: 'Cumple', exact: true }),
+  ).toBeFocused();
   const responseFilter = page.getByRole('combobox', { name: 'Filtrar por respuesta' });
   await responseFilter.click();
   await page.getByRole('option', { name: 'Cumple parcialmente', exact: true }).click();
-  await expect(page.locator('article')).toHaveCount(1);
+  await expect(checklistRows).toHaveCount(1);
   await expect(item).toBeVisible();
-  await responseFilter.click();
-  await page.getByRole('option', { name: 'Todas', exact: true }).click();
-  await expect(page.locator('article')).toHaveCount(50);
+  await page.getByRole('button', { name: 'Limpiar filtros' }).click();
+  await expect(checklistRows).toHaveCount(50);
 
-  await item.locator('p-panel.evidence-panel').getByRole('button', { expanded: false }).click();
-  await item.getByLabel('Enlace de evidencia').fill('https://example.org/plan');
-  await item.getByRole('button', { name: 'Adjuntar enlace' }).click();
-  await expect(item.getByRole('link', { name: 'https://example.org/plan' })).toBeVisible();
+  await item.getByRole('button', { name: 'Detalles de GP.1.1' }).click();
+  const drawer = page.locator('.p-drawer');
+  await drawer.getByLabel('Enlace de evidencia').fill('https://example.org/plan');
+  await drawer.getByRole('button', { name: 'Adjuntar enlace' }).click();
+  await expect(drawer.getByRole('link', { name: 'https://example.org/plan' })).toBeVisible();
 
-  await item.locator('p-fileupload input[type=file]').setInputFiles({
+  await drawer.locator('p-fileupload input[type=file]').setInputFiles({
     name: 'evidencia.txt',
     mimeType: 'text/plain',
     buffer: Buffer.from('Evidencia de la prueba'),
   });
-  await expect(item.getByRole('button', { name: 'evidencia.txt' })).toBeVisible();
+  await expect(drawer.getByRole('button', { name: 'evidencia.txt' })).toBeVisible();
   const evidenceDownload = page.waitForEvent('download');
-  await item.getByRole('button', { name: 'evidencia.txt' }).click();
+  await drawer.getByRole('button', { name: 'evidencia.txt' }).click();
   expect((await evidenceDownload).suggestedFilename()).toBe('evidencia.txt');
+
+  await drawer.getByRole('button', { name: 'Cerrar detalles' }).click();
+  await expect(drawer).toBeHidden();
 
   const capture = process.env['ISO_SMTP_CAPTURE'];
   if (!capture) throw new Error('Run the suite through e2e/run-local.sh to capture delivery.');
@@ -154,9 +171,16 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   await expect(page.getByRole('heading', { name: 'Lista de verificación' })).toBeHidden();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Lista de verificación' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checklistRows.first().scrollIntoViewIfNeeded();
+  await expect(item.getByRole('button', { name: 'Detalles de GP.1.1' })).toBeInViewport();
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
+  await signIn(page, email, password);
+  await expect(page.getByRole('combobox', { name: 'Organización o proyecto' })).toHaveText(
+    subjectName,
+  );
 });
 
 test('consultor can browse without managing accounts and its token is revoked at logout', async ({
