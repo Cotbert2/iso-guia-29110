@@ -1,0 +1,131 @@
+name: ISO-Guía 29110 CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Publicar el commit de main en producción después de CI
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Pruebas y artefactos
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.14.7
+          terraform_wrapper: false
+
+      - name: Validar Terraform sin backend ni credenciales
+        run: |
+          terraform -chdir=infra fmt -check -recursive
+          terraform -chdir=infra init -backend=false -input=false -lockfile=readonly
+          terraform -chdir=infra validate
+
+      - name: Instalar dependencias
+        run: |
+          npm install --global pnpm@11.12.0
+          pnpm --dir backend install --frozen-lockfile
+          pnpm --dir frontend install --frozen-lockfile
+
+      - name: Ejecutar Jest y Vitest
+        run: |
+          pnpm --dir backend test --runInBand
+          pnpm --dir frontend test --watch=false
+
+      - name: Preparar PostgreSQL y Chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-16
+          echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
+          pnpm --dir frontend exec playwright install --with-deps chromium
+
+      - name: Ejecutar integración y Playwright
+        run: sh frontend/e2e/run-local.sh
+
+      - name: Construir Angular y la imagen de NestJS
+        run: |
+          pnpm --dir frontend build
+          mkdir -p release
+          (cd frontend/dist/frontend/browser && zip -qr "$GITHUB_WORKSPACE/release/frontend.zip" .)
+          docker build --platform linux/amd64 --tag "iso-guia-backend:$GITHUB_SHA" backend
+          docker save "iso-guia-backend:$GITHUB_SHA" | gzip -1 > release/backend.tar.gz
+
+      - name: Guardar artefactos de publicación
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: iso-guia-release
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Conservar evidencia de fallos
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failures
+          path: |
+            frontend/test-results/
+            frontend/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  deploy:
+    name: Publicar en AWS
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy
+    needs: verify
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    concurrency:
+      group: iso-guia-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_REPOSITORY_URL: ${{ vars.ECR_REPOSITORY_URL }}
+      EC2_INSTANCE_ID: ${{ vars.EC2_INSTANCE_ID }}
+      SSM_DEPLOY_DOCUMENT: ${{ vars.SSM_DEPLOY_DOCUMENT }}
+      AMPLIFY_APP_ID: ${{ vars.AMPLIFY_APP_ID }}
+      AMPLIFY_BRANCH: ${{ vars.AMPLIFY_BRANCH }}
+      API_ORIGIN: ${{ vars.API_ORIGIN }}
+      FRONTEND_ORIGIN: ${{ vars.FRONTEND_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: iso-guia-release
+          path: release/
+
+      - name: Obtener credenciales temporales mediante OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Publicar backend y frontend
+        run: bash infra/publish.sh
