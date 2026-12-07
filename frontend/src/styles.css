@@ -110,6 +110,50 @@ label,
   min-width: min(100%, 12rem);
 }
 
+.icon-form-field
+  > :is(.p-inputtext, .p-textarea, .p-password, .p-inputnumber, .p-select, .p-multiselect),
+.icon-form-field :is(.p-password, .p-inputnumber) .p-inputtext {
+  width: 100%;
+}
+
+.icon-form-field > .p-inputicon {
+  pointer-events: none;
+}
+
+.icon-form-field :is(.p-select-label, .p-multiselect-label, .p-textarea) {
+  padding-inline-start: calc(2 * var(--p-form-field-padding-x) + var(--p-icon-size));
+}
+
+.icon-form-field:has(> .p-textarea) > .p-inputicon {
+  top: calc(var(--p-form-field-padding-y) + 0.5em);
+}
+
+.catalog-standard-actions,
+.standard-editor-picker {
+  margin-block: 0.75rem;
+}
+
+.standard-editor-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.standard-editor-wide {
+  grid-column: 1 / -1;
+}
+
+.standard-editor-actions {
+  justify-content: flex-end;
+  padding-block-start: 0.5rem;
+}
+
+@media (max-width: 600px) {
+  .standard-editor-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 h1 {
   font-size: 2rem;
   font-weight: 700;

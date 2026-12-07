@@ -66,25 +66,30 @@
       <form class="stack" (ngSubmit)="login()">
         <label
           >Correo electrónico
-          <input
-            pInputText
-            type="email"
-            name="email"
-            [(ngModel)]="email"
-            autocomplete="username"
-            required
-        /></label>
+          <p-iconfield iconPosition="left" class="icon-form-field">
+            <p-inputicon class="pi pi-envelope" aria-hidden="true" />
+            <input
+              pInputText
+              type="email"
+              name="email"
+              [(ngModel)]="email"
+              autocomplete="username"
+              required /></p-iconfield
+        ></label>
         <div class="filter-field">
           <label for="signin-password">Contraseña</label>
-          <p-password
-            inputId="signin-password"
-            name="password"
-            [(ngModel)]="password"
-            autocomplete="current-password"
-            [feedback]="false"
-            [fluid]="true"
-            required
-          />
+          <p-iconfield iconPosition="left" class="icon-form-field">
+            <p-inputicon class="pi pi-lock" aria-hidden="true" />
+            <p-password
+              inputId="signin-password"
+              name="password"
+              [(ngModel)]="password"
+              autocomplete="current-password"
+              [feedback]="false"
+              [fluid]="true"
+              required
+            />
+          </p-iconfield>
         </div>
         <button pButton severity="contrast" type="submit" [disabled]="busy()">
           <span pButtonIcon class="pi pi-sign-in" aria-hidden="true"></span>
@@ -98,14 +103,17 @@
         <h1 id="catalog-heading">Biblioteca</h1>
         <div class="fields catalog-search">
           <label for="catalog-search">Buscar normas</label>
-          <input
-            pInputText
-            id="catalog-search"
-            type="search"
-            [ngModel]="catalogSearch()"
-            (ngModelChange)="catalogSearch.set($event)"
-            placeholder="Código, título o palabra clave"
-          />
+          <p-iconfield iconPosition="left" class="icon-form-field">
+            <p-inputicon class="pi pi-search" aria-hidden="true" />
+            <input
+              pInputText
+              id="catalog-search"
+              type="search"
+              [ngModel]="catalogSearch()"
+              (ngModelChange)="catalogSearch.set($event)"
+              placeholder="Código, título o palabra clave"
+            />
+          </p-iconfield>
         </div>
         @if (actor()?.role === 'administrator') {
           <app-catalog-admin
@@ -291,15 +299,18 @@
           <div class="fields evaluation-selector">
             <div class="filter-field">
               <span>Organización o proyecto</span>
-              <p-select
-                ariaLabel="Organización o proyecto"
-                placeholder="Seleccionar"
-                [options]="subjects()"
-                optionLabel="name"
-                optionValue="id"
-                [(ngModel)]="subjectId"
-                (onChange)="changeSubject()"
-              />
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-building" aria-hidden="true" />
+                <p-select
+                  ariaLabel="Organización o proyecto"
+                  placeholder="Seleccionar"
+                  [options]="subjects()"
+                  optionLabel="name"
+                  optionValue="id"
+                  [(ngModel)]="subjectId"
+                  (onChange)="changeSubject()"
+                />
+              </p-iconfield>
             </div>
             <button
               pButton
@@ -432,35 +443,54 @@
             }
             <form class="stack" (ngSubmit)="addSubject()">
               <label
-                >Nombre <input pInputText name="name" [(ngModel)]="newSubject.name" required
-              /></label>
+                >Nombre
+                <p-iconfield iconPosition="left" class="icon-form-field">
+                  <p-inputicon class="pi pi-user" aria-hidden="true" />
+                  <input
+                    pInputText
+                    name="name"
+                    [(ngModel)]="newSubject.name"
+                    required /></p-iconfield
+              ></label>
               <div class="filter-field">
                 <span>Tipo</span>
-                <p-select
-                  name="type"
-                  ariaLabel="Tipo"
-                  [options]="subjectTypes"
-                  optionLabel="label"
-                  optionValue="value"
-                  [(ngModel)]="newSubject.type"
-                />
+                <p-iconfield iconPosition="left" class="icon-form-field">
+                  <p-inputicon class="pi pi-tag" aria-hidden="true" />
+                  <p-select
+                    name="type"
+                    ariaLabel="Tipo"
+                    [options]="subjectTypes"
+                    optionLabel="label"
+                    optionValue="value"
+                    [(ngModel)]="newSubject.type"
+                  />
+                </p-iconfield>
               </div>
               <div class="filter-field">
                 <label for="team-size">Tamaño del equipo</label>
-                <p-inputnumber
-                  inputId="team-size"
-                  name="teamSize"
-                  [(ngModel)]="newSubject.teamSize"
-                  [min]="1"
-                  [max]="99999"
-                  [useGrouping]="false"
-                  required
-                />
+                <p-iconfield iconPosition="left" class="icon-form-field">
+                  <p-inputicon class="pi pi-users" aria-hidden="true" />
+                  <p-inputnumber
+                    inputId="team-size"
+                    name="teamSize"
+                    [(ngModel)]="newSubject.teamSize"
+                    [min]="1"
+                    [max]="99999"
+                    [useGrouping]="false"
+                    required
+                  />
+                </p-iconfield>
               </div>
               <label
                 >Perfil objetivo
-                <input pInputText name="profile" [(ngModel)]="newSubject.targetProfile" required
-              /></label>
+                <p-iconfield iconPosition="left" class="icon-form-field">
+                  <p-inputicon class="pi pi-bookmark" aria-hidden="true" />
+                  <input
+                    pInputText
+                    name="profile"
+                    [(ngModel)]="newSubject.targetProfile"
+                    required /></p-iconfield
+              ></label>
               <button pButton severity="secondary" [disabled]="busy()">Registrar</button>
             </form>
           </p-dialog>
@@ -481,18 +511,21 @@
               @if (catalogEvaluation) {
                 <div class="filter-field">
                   <span>Organización o proyecto</span>
-                  <p-select
-                    name="evaluationSubject"
-                    ariaLabel="Organización para evaluar"
-                    [options]="subjects()"
-                    optionLabel="name"
-                    optionValue="id"
-                    [(ngModel)]="subjectId"
-                    (onChange)="changeSubject()"
-                    placeholder="Seleccionar organización o proyecto"
-                    appendTo="body"
-                    [fluid]="true"
-                  />
+                  <p-iconfield iconPosition="left" class="icon-form-field">
+                    <p-inputicon class="pi pi-building" aria-hidden="true" />
+                    <p-select
+                      name="evaluationSubject"
+                      ariaLabel="Organización para evaluar"
+                      [options]="subjects()"
+                      optionLabel="name"
+                      optionValue="id"
+                      [(ngModel)]="subjectId"
+                      (onChange)="changeSubject()"
+                      placeholder="Seleccionar organización o proyecto"
+                      appendTo="body"
+                      [fluid]="true"
+                    />
+                  </p-iconfield>
                 </div>
                 <button pButton text type="button" (click)="evaluationDialog.set('subject')">
                   Registrar organización o proyecto
@@ -500,17 +533,20 @@
               }
               <div class="filter-field">
                 <span>Norma</span>
-                <p-select
-                  name="standard"
-                  ariaLabel="Norma"
-                  placeholder="Seleccionar"
-                  [options]="standardOptions()"
-                  optionLabel="label"
-                  optionValue="id"
-                  [(ngModel)]="standardId"
-                  appendTo="body"
-                  [fluid]="true"
-                />
+                <p-iconfield iconPosition="left" class="icon-form-field">
+                  <p-inputicon class="pi pi-book" aria-hidden="true" />
+                  <p-select
+                    name="standard"
+                    ariaLabel="Norma"
+                    placeholder="Seleccionar"
+                    [options]="standardOptions()"
+                    optionLabel="label"
+                    optionValue="id"
+                    [(ngModel)]="standardId"
+                    appendTo="body"
+                    [fluid]="true"
+                  />
+                </p-iconfield>
               </div>
               <button pButton severity="contrast" [disabled]="busy() || !subjectId || !standardId">
                 {{
@@ -572,25 +608,31 @@
                   <div class="fields">
                     <div class="filter-field">
                       <span>Proceso</span>
-                      <p-select
-                        ariaLabel="Filtrar por proceso"
-                        [options]="processFilters()"
-                        optionLabel="name"
-                        optionValue="id"
-                        [(ngModel)]="processId"
-                        (onChange)="applyFilter(data.assessment.id)"
-                      />
+                      <p-iconfield iconPosition="left" class="icon-form-field">
+                        <p-inputicon class="pi pi-sitemap" aria-hidden="true" />
+                        <p-select
+                          ariaLabel="Filtrar por proceso"
+                          [options]="processFilters()"
+                          optionLabel="name"
+                          optionValue="id"
+                          [(ngModel)]="processId"
+                          (onChange)="applyFilter(data.assessment.id)"
+                        />
+                      </p-iconfield>
                     </div>
                     <div class="filter-field">
                       <span>Respuesta</span>
-                      <p-select
-                        ariaLabel="Filtrar por respuesta"
-                        [options]="responseFilters"
-                        optionLabel="label"
-                        optionValue="value"
-                        [(ngModel)]="filter"
-                        (onChange)="applyFilter(data.assessment.id)"
-                      />
+                      <p-iconfield iconPosition="left" class="icon-form-field">
+                        <p-inputicon class="pi pi-filter" aria-hidden="true" />
+                        <p-select
+                          ariaLabel="Filtrar por respuesta"
+                          [options]="responseFilters"
+                          optionLabel="label"
+                          optionValue="value"
+                          [(ngModel)]="filter"
+                          (onChange)="applyFilter(data.assessment.id)"
+                        />
+                      </p-iconfield>
                     </div>
                   </div>
                   <div class="actions checklist-tools">
@@ -736,23 +778,33 @@
                       }
                       @if (row.value && !data.assessment.closed_at) {
                         <div class="fields">
-                          <label>Observaciones <input pInputText [(ngModel)]="row.notes" /></label>
+                          <label
+                            >Observaciones
+                            <p-iconfield iconPosition="left" class="icon-form-field">
+                              <p-inputicon class="pi pi-comment" aria-hidden="true" />
+                              <input pInputText [(ngModel)]="row.notes" /></p-iconfield
+                          ></label>
                           <div class="filter-field">
                             <span>Responsable</span>
-                            <p-select
-                              ariaLabel="Responsable"
-                              [options]="assignees()"
-                              optionLabel="name"
-                              optionValue="id"
-                              placeholder="Evaluador actual"
-                              [showClear]="true"
-                              [(ngModel)]="row.assignee_id"
-                            />
+                            <p-iconfield iconPosition="left" class="icon-form-field">
+                              <p-inputicon class="pi pi-user" aria-hidden="true" />
+                              <p-select
+                                ariaLabel="Responsable"
+                                [options]="assignees()"
+                                optionLabel="name"
+                                optionValue="id"
+                                placeholder="Evaluador actual"
+                                [showClear]="true"
+                                [(ngModel)]="row.assignee_id"
+                              />
+                            </p-iconfield>
                           </div>
                           <label
                             >Acción de mejora
-                            <input pInputText [(ngModel)]="row.improvement_action"
-                          /></label>
+                            <p-iconfield iconPosition="left" class="icon-form-field">
+                              <p-inputicon class="pi pi-pencil" aria-hidden="true" />
+                              <input pInputText [(ngModel)]="row.improvement_action" /></p-iconfield
+                          ></label>
                           <button
                             pButton
                             severity="secondary"
@@ -767,8 +819,13 @@
                         <div class="fields">
                           <label
                             >Enlace de evidencia
-                            <input pInputText type="url" [(ngModel)]="evidenceUrl[row.id]"
-                          /></label>
+                            <p-iconfield iconPosition="left" class="icon-form-field">
+                              <p-inputicon class="pi pi-link" aria-hidden="true" />
+                              <input
+                                pInputText
+                                type="url"
+                                [(ngModel)]="evidenceUrl[row.id]" /></p-iconfield
+                          ></label>
                           <button
                             pButton
                             severity="secondary"
@@ -881,11 +938,14 @@
                   <div class="fields">
                     <div class="filter-field">
                       <span>Formato</span>
-                      <p-select
-                        ariaLabel="Formato"
-                        [options]="reportFormats"
-                        [(ngModel)]="reportFormat"
-                      />
+                      <p-iconfield iconPosition="left" class="icon-form-field">
+                        <p-inputicon class="pi pi-file" aria-hidden="true" />
+                        <p-select
+                          ariaLabel="Formato"
+                          [options]="reportFormats"
+                          [(ngModel)]="reportFormat"
+                        />
+                      </p-iconfield>
                     </div>
                     <button
                       pButton
@@ -910,16 +970,19 @@
                     <div class="fields">
                       <div class="filter-field">
                         <span>Destinatarios</span>
-                        <p-multiselect
-                          ariaLabel="Destinatarios"
-                          [options]="recipientOptions()"
-                          optionLabel="label"
-                          optionValue="id"
-                          placeholder="Elegir destinatarios"
-                          [showToggleAll]="false"
-                          display="chip"
-                          [(ngModel)]="recipients"
-                        />
+                        <p-iconfield iconPosition="left" class="icon-form-field">
+                          <p-inputicon class="pi pi-envelope" aria-hidden="true" />
+                          <p-multiselect
+                            ariaLabel="Destinatarios"
+                            [options]="recipientOptions()"
+                            optionLabel="label"
+                            optionValue="id"
+                            placeholder="Elegir destinatarios"
+                            [showToggleAll]="false"
+                            display="chip"
+                            [(ngModel)]="recipients"
+                          />
+                        </p-iconfield>
                       </div>
                       <button
                         pButton
@@ -981,32 +1044,47 @@
           <h2>Agregar usuario</h2>
           <form class="fields" (ngSubmit)="addUser()">
             <label
-              >Nombre <input pInputText name="name" [(ngModel)]="newUser.name" required
-            /></label>
+              >Nombre
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-user" aria-hidden="true" />
+                <input pInputText name="name" [(ngModel)]="newUser.name" required /></p-iconfield
+            ></label>
             <label
               >Correo
-              <input pInputText name="email" type="email" [(ngModel)]="newUser.email" required
-            /></label>
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-envelope" aria-hidden="true" />
+                <input
+                  pInputText
+                  name="email"
+                  type="email"
+                  [(ngModel)]="newUser.email"
+                  required /></p-iconfield
+            ></label>
             <label
               >Contraseña
-              <input
-                pInputText
-                name="password"
-                type="password"
-                minlength="12"
-                [(ngModel)]="newUser.password"
-                required
-            /></label>
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-lock" aria-hidden="true" />
+                <input
+                  pInputText
+                  name="password"
+                  type="password"
+                  minlength="12"
+                  [(ngModel)]="newUser.password"
+                  required /></p-iconfield
+            ></label>
             <div class="filter-field">
               <span>Rol</span>
-              <p-select
-                name="role"
-                ariaLabel="Rol"
-                [options]="roles"
-                optionLabel="label"
-                optionValue="value"
-                [(ngModel)]="newUser.role"
-              />
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-shield" aria-hidden="true" />
+                <p-select
+                  name="role"
+                  ariaLabel="Rol"
+                  [options]="roles"
+                  optionLabel="label"
+                  optionValue="value"
+                  [(ngModel)]="newUser.role"
+                />
+              </p-iconfield>
             </div>
             <button pButton severity="contrast" [disabled]="busy()">Agregar</button>
           </form>
@@ -1027,15 +1105,18 @@
                 <td>{{ user.name }}</td>
                 <td>{{ user.email }}</td>
                 <td>
-                  <p-select
-                    [ariaLabel]="'Rol de ' + user.name"
-                    [disabled]="user.id === actor()?.id"
-                    [options]="roles"
-                    optionLabel="label"
-                    optionValue="value"
-                    [ngModel]="user.role"
-                    (ngModelChange)="updateRole(user.id, $event)"
-                  />
+                  <p-iconfield iconPosition="left" class="icon-form-field">
+                    <p-inputicon class="pi pi-list" aria-hidden="true" />
+                    <p-select
+                      [ariaLabel]="'Rol de ' + user.name"
+                      [disabled]="user.id === actor()?.id"
+                      [options]="roles"
+                      optionLabel="label"
+                      optionValue="value"
+                      [ngModel]="user.role"
+                      (ngModelChange)="updateRole(user.id, $event)"
+                    />
+                  </p-iconfield>
                 </td>
                 <td>
                   @if (user.id !== actor()?.id) {

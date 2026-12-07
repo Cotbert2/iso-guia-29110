@@ -31,6 +31,8 @@ import { CardModule } from 'primeng/card';
 import { Chip } from 'primeng/chip';
 import { Dialog } from 'primeng/dialog';
 import { Drawer } from 'primeng/drawer';
+import { IconField } from 'primeng/iconfield';
+import { InputIcon } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
 import { Select } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
@@ -65,6 +67,8 @@ import { PortalApi } from './infrastructure/portal-api';
     Chip,
     Dialog,
     Drawer,
+    IconField,
+    InputIcon,
     InputTextModule,
     TagModule,
     TabsModule,

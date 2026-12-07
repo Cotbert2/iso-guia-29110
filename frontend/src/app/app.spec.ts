@@ -22,8 +22,12 @@ describe('App', () => {
     const page = fixture.nativeElement as HTMLElement;
     expect(page.querySelector('p-card.p-card form')).not.toBeNull();
     expect(page.querySelector('input[type="email"]')?.classList.contains('p-inputtext')).toBe(true);
+    expect(page.querySelector('p-iconfield .pi-envelope[aria-hidden="true"]')).not.toBeNull();
+    expect(page.querySelector('p-iconfield .pi-lock[aria-hidden="true"]')).not.toBeNull();
     expect(page.querySelector('button[type="submit"]')?.classList.contains('p-button')).toBe(true);
-    expect(page.querySelector('button[type="submit"] .pi-sign-in[aria-hidden="true"]')).not.toBeNull();
+    expect(
+      page.querySelector('button[type="submit"] .pi-sign-in[aria-hidden="true"]'),
+    ).not.toBeNull();
     expect(page.querySelector('button[type="submit"]')?.classList).not.toContain(
       'p-button-icon-only',
     );
