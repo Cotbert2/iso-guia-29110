@@ -1,5 +1,515 @@
-<main class="mx-auto max-w-4xl px-6 py-12 text-color">
-  <h1 class="text-3xl font-semibold">Guía ISO/IEC 29110</h1>
-  <p-tag class="mt-4 inline-block" value="Frontend listo" severity="success" />
+<header class="topbar">
+  <a class="brand" href="/">ISO/IEC 29110</a>
+  @if (actor(); as user) {
+    <nav aria-label="Módulos">
+      <button
+        type="button"
+        [attr.aria-current]="tab() === 'catalog' ? 'page' : null"
+        (click)="selectTab('catalog')"
+      >
+        Biblioteca
+      </button>
+      @if (user.role === 'evaluator') {
+        <button
+          type="button"
+          [attr.aria-current]="tab() === 'evaluations' ? 'page' : null"
+          (click)="selectTab('evaluations')"
+        >
+          Evaluaciones
+        </button>
+      }
+      @if (user.role === 'administrator') {
+        <button
+          type="button"
+          [attr.aria-current]="tab() === 'users' ? 'page' : null"
+          (click)="selectTab('users')"
+        >
+          Usuarios
+        </button>
+      }
+    </nav>
+    <span class="session">{{ user.name }} · {{ roleLabels[user.role] }}</span>
+    <button type="button" (click)="logout()">Cerrar sesión</button>
+  }
+</header>
+<main>
+  @if (error(); as message) {
+    <p class="error" role="alert">{{ message }}</p>
+  }
+  @if (notice(); as message) {
+    <p class="notice" role="status">{{ message }}</p>
+  }
+  @if (!actor()) {
+    <section class="login panel">
+      <h1>ISO/IEC 29110</h1>
+      <form class="stack" (ngSubmit)="login()">
+        <label
+          >Correo electrónico
+          <input type="email" name="email" [(ngModel)]="email" autocomplete="username" required
+        /></label>
+        <label
+          >Contraseña
+          <input
+            type="password"
+            name="password"
+            [(ngModel)]="password"
+            autocomplete="current-password"
+            required
+        /></label>
+        <button class="primary" [disabled]="busy()">Iniciar sesión</button>
+      </form>
+    </section>
+  } @else if (tab() === 'catalog') {
+    <h1>Biblioteca</h1>
+    @if (actor()?.role === 'administrator') {
+      <app-catalog-admin [standards]="standards()" (changed)="refreshCatalog()"></app-catalog-admin>
+    }
+    <div class="layout">
+      <section class="panel">
+        @for (group of groups(); track group.type) {
+          <h2>{{ groupLabels[group.type] }}</h2>
+          <ul>
+            @for (entry of group.standards; track entry.id) {
+              <li>
+                <button class="link-button" type="button" (click)="selectStandard(entry.id)">
+                  {{ entry.code }} · {{ entry.title }}
+                </button>
+              </li>
+            }
+          </ul>
+        } @empty {
+          <p>No hay normas disponibles.</p>
+        }
+        @if (mapNodes().length) {
+          <details>
+            <summary>Mapa de normas relacionadas</summary>
+            @for (group of mapNodes(); track group.source.id) {
+              <div class="standard-map">
+                <button class="map-source" (click)="selectStandard(group.source.id)">
+                  {{ group.source.code }}
+                </button>
+                <ul [attr.aria-label]="'Partes relacionadas con ' + group.source.code">
+                  @for (node of group.targets; track node.id) {
+                    <li>
+                      <button class="map-target" (click)="selectStandard(node.id)">
+                        {{ node.code }}
+                      </button>
+                    </li>
+                  }
+                </ul>
+              </div>
+            }
+          </details>
+        }
+      </section>
+      @if (selected(); as standard) {
+        <section class="panel">
+          <h2>{{ standard.title }}</h2>
+          <p>{{ standard.code }} · Edición {{ standard.edition }}</p>
+          @if (standard.introduction) {
+            <p>{{ standard.introduction }}</p>
+          }
+          <p>
+            <a [href]="standard.official_url" target="_blank" rel="noopener noreferrer"
+              >Consultar documento oficial</a
+            >
+            · {{ accessLabels[standard.access_type] }}
+          </p>
+          @if (standard.sources?.length) {
+            <h3>Fuentes consultadas</h3>
+            <ul>
+              @for (source of standard.sources; track source.url) {
+                <li>
+                  <a [href]="source.url" target="_blank" rel="noopener noreferrer">{{
+                    source.title
+                  }}</a>
+                </li>
+              }
+            </ul>
+          }
+          <div class="actions">
+            <button type="button" (click)="preview(standard.id)">Ver lista de verificación</button>
+            @if (actor()?.role === 'evaluator') {
+              <button class="primary" type="button" (click)="useStandard(standard.id)">
+                Evaluar norma
+              </button>
+              @for (subject of subjects().slice(0, 5); track subject.id) {
+                <button
+                  type="button"
+                  [disabled]="busy()"
+                  (click)="openFromCatalog(standard.id, subject.id)"
+                >
+                  Evaluar para {{ subject.name }}
+                </button>
+              }
+            }
+          </div>
+          @if (checklistPreview().length) {
+            <ol>
+              @for (item of checklistPreview(); track item.id) {
+                <li>{{ item.code }} · {{ item.statement }}</li>
+              }
+            </ol>
+          }
+        </section>
+      }
+    </div>
+  } @else if (tab() === 'evaluations') {
+    <h1>Evaluaciones</h1>
+    <section class="panel">
+      <h2>Organización o proyecto</h2>
+      <form class="fields" (ngSubmit)="startAssessment()">
+        <label
+          >Organización o proyecto
+          <select name="subject" [(ngModel)]="subjectId" (change)="changeSubject()" required>
+            <option value="">Seleccionar</option>
+            @for (subject of subjects(); track subject.id) {
+              <option [value]="subject.id">{{ subject.name }}</option>
+            }
+          </select>
+        </label>
+        <label
+          >Norma
+          <select name="standard" [(ngModel)]="standardId" required>
+            <option value="">Seleccionar</option>
+            @for (standard of standards(); track standard.id) {
+              <option [value]="standard.id">{{ standard.code }} · {{ standard.title }}</option>
+            }
+          </select>
+        </label>
+        <button class="primary" [disabled]="busy() || !subjectId || !standardId">
+          Crear evaluación
+        </button>
+      </form>
+      <details>
+        <summary>Registrar organización o proyecto</summary>
+        <form class="fields" (ngSubmit)="addSubject()">
+          <label>Nombre <input name="name" [(ngModel)]="newSubject.name" required /></label>
+          <label
+            >Tipo
+            <select name="type" [(ngModel)]="newSubject.type">
+              <option value="organization">Organización</option>
+              <option value="project">Proyecto</option>
+            </select></label
+          >
+          <label
+            >Tamaño del equipo
+            <input type="number" min="1" name="teamSize" [(ngModel)]="newSubject.teamSize" required
+          /></label>
+          <label
+            >Perfil objetivo <input name="profile" [(ngModel)]="newSubject.targetProfile" required
+          /></label>
+          <button [disabled]="busy()">Registrar</button>
+        </form>
+      </details>
+    </section>
+    @if (dashboard(); as data) {
+      <section class="panel">
+        <h2>Tablero</h2>
+        <p>
+          Cumplimiento general:
+          {{
+            data.overall.percentage === null
+              ? '—'
+              : (data.overall.percentage | number: '1.0-2') + ' %'
+          }}
+        </p>
+        @for (item of data.assessments; track item.id) {
+          <p>
+            {{ item.header_snapshot['standard_code'] }} ·
+            {{ status(item.implementation_status, item.evidence_complete) }}
+            @if (item.compliance_percentage !== null) {
+              <meter
+                min="0"
+                max="100"
+                [value]="item.compliance_percentage"
+                [attr.aria-label]="
+                  item.header_snapshot['standard_code'] + ': ' + item.compliance_percentage + ' %'
+                "
+              ></meter>
+              {{ item.compliance_percentage | number: '1.0-2' }} %
+            }
+          </p>
+        }
+      </section>
+    }
+    @if (history().length) {
+      <section class="panel">
+        <h2>Historial</h2>
+        <ul>
+          @for (item of history(); track item.id) {
+            <li>
+              <button class="link-button" (click)="viewAssessment(item.id)">
+                {{ item.header_snapshot['standard_code'] }} · {{ item.assessed_at | date: 'short' }}
+              </button>
+              <button
+                type="button"
+                [attr.aria-pressed]="compared().includes(item)"
+                (click)="compare(item)"
+              >
+                Comparar
+              </button>
+            </li>
+          }
+        </ul>
+        @if (compared().length === 2) {
+          <p>
+            Comparación: {{ compared()[0].compliance_percentage ?? '—' }} % →
+            {{ compared()[1].compliance_percentage ?? '—' }} %
+          </p>
+        }
+      </section>
+    }
+    @if (detail(); as data) {
+      <section class="panel">
+        <h2>Lista de verificación</h2>
+        <p>
+          {{ data.assessment.header_snapshot['standard_code'] }} ·
+          {{ status(data.assessment.implementation_status, data.assessment.evidence_complete) }}
+        </p>
+        <p>
+          Cumplimiento actual:
+          {{
+            data.assessment.compliance_percentage === null
+              ? '—'
+              : (data.assessment.compliance_percentage | number: '1.0-2') + ' %'
+          }}
+        </p>
+        <div class="fields">
+          <label
+            >Proceso
+            <select [(ngModel)]="processId" (change)="applyFilter(data.assessment.id)">
+              <option value="">Todos</option>
+              @for (process of processes(); track process.id) {
+                <option [value]="process.id">{{ process.name }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Respuesta
+            <select [(ngModel)]="filter" (change)="applyFilter(data.assessment.id)">
+              <option value="">Todas</option>
+              <option value="pending">Pendientes</option>
+              <option value="gap">Brechas</option>
+              @for (item of responseOptions; track item.value) {
+                <option [value]="item.value">{{ item.label }}</option>
+              }
+            </select></label
+          >
+        </div>
+        @for (row of data.responses; track row.id) {
+          <article class="checklist-item">
+            <p>{{ itemPath(row) }}</p>
+            <h3>{{ row.item_snapshot.code }} · {{ row.item_snapshot.statement }}</h3>
+            @if (row.answered_at) {
+              <p>
+                Responsable: {{ row.assignee_name }} · Fecha: {{ row.answered_at | date: 'short' }}
+              </p>
+            }
+            @if (row.item_snapshot.expected_work_product) {
+              <p>Producto esperado: {{ row.item_snapshot.expected_work_product }}</p>
+            }
+            <div
+              class="actions"
+              [attr.aria-label]="'Respuesta para ' + row.item_snapshot.code"
+              role="group"
+            >
+              @for (option of responseOptions; track option.value) {
+                <button
+                  [disabled]="busy() || !!data.assessment.closed_at"
+                  [attr.aria-pressed]="row.value === option.value"
+                  (click)="saveAnswer(data.assessment.id, row, option.value)"
+                >
+                  {{ option.label }}
+                </button>
+              }
+              @if (row.value && !data.assessment.closed_at) {
+                <button [disabled]="busy()" (click)="saveAnswer(data.assessment.id, row, null)">
+                  Quitar respuesta
+                </button>
+              }
+            </div>
+            @if (row.value === 'P' || row.value === 'NC') {
+              <p>
+                <strong>Brecha:</strong>
+                {{ row.improvement_action || 'Acción de mejora pendiente' }}
+              </p>
+            }
+            <details>
+              <summary>Observaciones y evidencias</summary>
+              @if (row.value && !data.assessment.closed_at) {
+                <div class="fields">
+                  <label>Observaciones <input [(ngModel)]="row.notes" /></label>
+                  <label
+                    >Responsable
+                    <select [(ngModel)]="row.assignee_id">
+                      <option [ngValue]="null">Evaluador actual</option>
+                      @for (user of assignees(); track user.id) {
+                        <option [value]="user.id">{{ user.name }}</option>
+                      }
+                    </select></label
+                  >
+                  <label>Acción de mejora <input [(ngModel)]="row.improvement_action" /></label>
+                  <button [disabled]="busy()" (click)="saveAnswer(data.assessment.id, row)">
+                    Guardar detalles
+                  </button>
+                </div>
+              }
+              @if (!data.assessment.closed_at) {
+                <div class="fields">
+                  <label
+                    >Enlace de evidencia <input type="url" [(ngModel)]="evidenceUrl[row.id]"
+                  /></label>
+                  <button
+                    [disabled]="busy() || !evidenceUrl[row.id]"
+                    (click)="addLink(data.assessment.id, row)"
+                  >
+                    Adjuntar enlace
+                  </button>
+                  <label
+                    >Archivo de evidencia
+                    <input
+                      type="file"
+                      accept="application/pdf,image/png,image/jpeg,text/plain"
+                      (change)="upload(data.assessment.id, row, $event)"
+                  /></label>
+                </div>
+              }
+              <ul>
+                @for (evidence of evidenceFor(row.id); track evidence.id) {
+                  @if (evidence.external_url) {
+                    <li>
+                      <a [href]="evidence.external_url" target="_blank" rel="noopener noreferrer">{{
+                        evidence.external_url
+                      }}</a>
+                    </li>
+                  } @else {
+                    <li>
+                      <button
+                        class="link-button"
+                        (click)="downloadEvidence(data.assessment.id, evidence)"
+                      >
+                        {{ evidence.file_name }}
+                      </button>
+                    </li>
+                  }
+                }
+              </ul>
+            </details>
+          </article>
+        } @empty {
+          <p>No hay ítems que coincidan con los filtros.</p>
+        }
+        <div class="actions">
+          @if (offset) {
+            <button (click)="page(data.assessment.id, -1)">Página anterior</button>
+          }
+          @if (data.more) {
+            <button (click)="page(data.assessment.id, 1)">Página siguiente</button>
+          }
+          @if (!data.assessment.closed_at) {
+            <button (click)="closeAssessment(data.assessment.id)">Cerrar evaluación</button>
+          }
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Reportes</h2>
+        <div class="fields">
+          <label
+            >Formato
+            <select [(ngModel)]="reportFormat">
+              <option>PDF</option>
+              <option>XLSX</option>
+            </select></label
+          >
+          <button [disabled]="busy()" (click)="downloadReport(data.assessment.id)">
+            Descargar reporte
+          </button>
+          <button [disabled]="busy()" (click)="loadRecipients()">Elegir destinatarios</button>
+        </div>
+        @if (users().length) {
+          <div class="fields">
+            <label
+              >Destinatarios
+              <select multiple [(ngModel)]="recipients">
+                @for (user of users(); track user.id) {
+                  <option [value]="user.id">{{ user.name }} · {{ user.email }}</option>
+                }
+              </select></label
+            >
+            <button
+              [disabled]="busy() || !recipients.length"
+              (click)="sendReport(data.assessment.id)"
+            >
+              Enviar reporte
+            </button>
+          </div>
+        }
+        @if (deliveries().length) {
+          <ul>
+            @for (entry of deliveries(); track entry.id) {
+              <li>
+                {{ entry.recipient_email }} · {{ deliveryLabels[entry.status] }} {{ entry.details }}
+              </li>
+            }
+          </ul>
+          <button [disabled]="busy()" (click)="retry(data.assessment.id)">
+            Reintentar fallos confirmados
+          </button>
+        }
+      </section>
+    }
+  } @else {
+    <h1>Usuarios</h1>
+    <section class="panel">
+      <h2>Agregar usuario</h2>
+      <form class="fields" (ngSubmit)="addUser()">
+        <label>Nombre <input name="name" [(ngModel)]="newUser.name" required /></label>
+        <label
+          >Correo <input name="email" type="email" [(ngModel)]="newUser.email" required
+        /></label>
+        <label
+          >Contraseña
+          <input
+            name="password"
+            type="password"
+            minlength="12"
+            [(ngModel)]="newUser.password"
+            required
+        /></label>
+        <label
+          >Rol
+          <select name="role" [(ngModel)]="newUser.role">
+            <option value="consultant">Consultor</option>
+            <option value="evaluator">Evaluador</option>
+            <option value="administrator">Administrador</option>
+          </select></label
+        >
+        <button class="primary" [disabled]="busy()">Agregar</button>
+      </form>
+    </section>
+    <section class="panel">
+      <h2>Cuentas activas</h2>
+      <ul>
+        @for (user of users(); track user.id) {
+          <li>
+            {{ user.name }} · {{ user.email }}
+            <select
+              [attr.aria-label]="'Rol de ' + user.name"
+              [disabled]="user.id === actor()?.id"
+              [ngModel]="user.role"
+              (ngModelChange)="updateRole(user.id, $event)"
+            >
+              <option value="consultant">Consultor</option>
+              <option value="evaluator">Evaluador</option>
+              <option value="administrator">Administrador</option>
+            </select>
+            @if (user.id !== actor()?.id) {
+              <button (click)="deactivateUser(user.id)">Dar de baja</button>
+            }
+          </li>
+        }
+      </ul>
+    </section>
+  }
 </main>
-<router-outlet />

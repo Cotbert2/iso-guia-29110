@@ -21,6 +21,6 @@ describe('App', () => {
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('h1')?.textContent).toContain('ISO/IEC 29110');
-    expect(compiled.querySelector('p-tag')?.textContent).toContain('Frontend listo');
+    expect(compiled.querySelector('form button')?.textContent).toContain('Iniciar sesión');
   });
 });
