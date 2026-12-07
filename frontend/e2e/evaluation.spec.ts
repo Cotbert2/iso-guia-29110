@@ -9,6 +9,7 @@ async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel('Contraseña').fill(password);
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   await expect(page.getByRole('heading', { name: 'Biblioteca' })).toBeVisible();
+  await expect(page).toHaveURL(/\/biblioteca$/);
 }
 
 test('evaluates a checklist, adds evidence, and exports the same result', async ({
@@ -34,16 +35,43 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   expect(created.ok()).toBeTruthy();
 
   await signIn(page, email, password);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Biblioteca' })).toBeVisible();
+  const standardButton = page.getByRole('button', { name: /29110-5-1-2/ });
+  await standardButton.scrollIntoViewIfNeeded();
+  const cards = page.locator('p-card.catalog-group');
+  const cardPositions = () =>
+    cards.evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().toJSON()),
+    );
+  const initialPositions = await cardPositions();
   const sheetStart = performance.now();
-  await page.getByRole('button', { name: /29110-5-1-2/ }).click();
-  await expect(page.getByRole('heading', { name: 'Guía del Perfil Básico' })).toBeVisible();
+  await standardButton.click();
+  const sheet = page.getByRole('dialog', { name: 'Guía del Perfil Básico' });
+  await expect(sheet).toBeVisible();
   const sheetMs = Math.round(performance.now() - sheetStart);
+  expect(await cardPositions()).toEqual(initialPositions);
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  expect(await cardPositions()).toEqual(initialPositions);
+  await standardButton.click();
+  await expect(sheet).toBeVisible();
   await page.getByRole('button', { name: 'Evaluar norma' }).click();
-  await page.locator('p-panel.subject-panel').getByRole('button', { expanded: false }).click();
+  await expect(page).toHaveURL(/\/evaluaciones$/);
+  await page.getByRole('button', { name: 'Registrar organización o proyecto' }).click();
+  const registration = page.getByRole('dialog', { name: 'Registrar organización o proyecto' });
   const subjectName = `Equipo ${randomUUID()}`;
-  await page.getByLabel('Nombre', { exact: true }).fill(subjectName);
-  await page.getByRole('button', { name: 'Registrar', exact: true }).click();
-  await page.getByRole('button', { name: 'Biblioteca', exact: true }).click();
+  await registration.getByLabel('Nombre', { exact: true }).fill(subjectName);
+  await registration.getByRole('button', { name: 'Registrar', exact: true }).click();
+  await expect(registration).toBeHidden();
+  await page.getByRole('button', { name: 'Nueva evaluación' }).click();
+  const creation = page.getByRole('dialog', { name: 'Nueva evaluación' });
+  await creation.getByRole('button', { name: 'Crear evaluación' }).click();
+  await expect(page).toHaveURL(/\/evaluaciones\/[^/]+$/);
+  await expect(page.getByRole('combobox', { name: 'Organización o proyecto' })).toBeHidden();
+  await page.getByRole('link', { name: 'Volver a evaluaciones' }).click();
+  await expect(page.getByRole('link', { name: /Continuar.*29110-5-1-2/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Biblioteca', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Guía del Perfil Básico' })).toBeVisible();
   const checklistStart = performance.now();
   // First click from an open standards sheet. The second click is the answer below.
@@ -62,6 +90,7 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   });
   console.log(`Local Chromium timings: sheet ${sheetMs} ms; checklist ${checklistMs} ms`);
   await partial.click();
+  await expect(page.locator('p-toast').getByRole('alert')).toContainText('Respuesta guardada.');
   await expect(page.getByText('Cumplimiento actual: 0.75 %')).toBeVisible();
   const responseFilter = page.getByRole('combobox', { name: 'Filtrar por respuesta' });
   await responseFilter.click();
@@ -89,6 +118,7 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
 
   const capture = process.env['ISO_SMTP_CAPTURE'];
   if (!capture) throw new Error('Run the suite through e2e/run-local.sh to capture delivery.');
+  await page.getByRole('tab', { name: 'Reportes' }).click();
   await page.getByRole('button', { name: 'Elegir destinatarios' }).click();
   await page.locator('p-multiselect').click();
   await page
@@ -116,7 +146,16 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
     const { copyFileSync } = await import('node:fs');
     copyFileSync(reportFile, process.env['ISO_E2E_REPORT']);
   }
+  await expect(page).toHaveURL(/\/evaluaciones\/[^/]+$/);
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Lista de verificación' })).toBeVisible();
+  await page.getByRole('link', { name: 'Evaluaciones', exact: true }).click();
+  await expect(page).toHaveURL(/\/evaluaciones$/);
+  await expect(page.getByRole('heading', { name: 'Lista de verificación' })).toBeHidden();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Lista de verificación' })).toBeVisible();
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await page.reload();
   await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
 });
 
@@ -163,6 +202,23 @@ test('login supports keyboard navigation and automated accessibility checks', as
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
     .analyze();
   expect(result.violations).toEqual([]);
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Ayuda' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  const help = page.getByRole('dialog', { name: 'Grupo 5' });
+  await expect(help).toBeVisible();
+  await expect(help.getByRole('listitem')).toHaveText([
+    'García Galarza Mateo Jarén',
+    'José Leiton',
+    'Montúfar Alejandro',
+    'Leonardo Tipán',
+  ]);
+  await expect(help.getByRole('link', { name: 'Repositorio en GitHub' })).toHaveAttribute(
+    'href',
+    'https://github.com/Cotbert2/iso-guia-29110',
+  );
+  await page.keyboard.press('Escape');
+  await expect(help).toBeHidden();
 });
 
 test('mail reuses the request and retries confirmed failures without duplicating uncertain deliveries', async ({
