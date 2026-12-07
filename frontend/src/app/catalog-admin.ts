@@ -6,6 +6,9 @@ import { PanelModule } from 'primeng/panel';
 import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
+import { Dialog } from 'primeng/dialog';
+import { IconField } from 'primeng/iconfield';
+import { InputIcon } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
 import { TextareaModule } from 'primeng/textarea';
 import type { Standard } from './application/portal';
@@ -34,6 +37,9 @@ type Item = {
   imports: [
     FormsModule,
     ButtonModule,
+    Dialog,
+    IconField,
+    InputIcon,
     InputTextModule,
     TextareaModule,
     PanelModule,
@@ -44,7 +50,7 @@ type Item = {
   template: `
     <p-panel class="panel">
       <h2>Administración del catálogo</h2>
-      @if (error()) {
+      @if (!standardEditorVisible() && error()) {
         <p-message severity="error">{{ error() }}</p-message>
       }
       @if (saved()) {
@@ -55,84 +61,33 @@ type Item = {
       </button>
       <form class="fields" (ngSubmit)="addFamily()">
         <label
-          >Nueva familia <input pInputText name="newFamily" [(ngModel)]="familyName" required
-        /></label>
+          >Nueva familia
+          <p-iconfield iconPosition="left" class="icon-form-field">
+            <p-inputicon class="pi pi-folder" aria-hidden="true" />
+            <input pInputText name="newFamily" [(ngModel)]="familyName" required /></p-iconfield
+        ></label>
         <button pButton severity="secondary" [disabled]="busy()">
           <span pButtonIcon class="pi pi-plus" aria-hidden="true"></span>
           <span pButtonLabel>Crear familia</span>
         </button>
       </form>
-      <p-panel header="Norma" [toggleable]="true" [collapsed]="true" class="subpanel">
-        <div class="fields">
-          <label
-            >Editar norma
-            <p-select
-              ariaLabel="Editar norma"
-              [options]="standardOptions()"
-              optionLabel="label"
-              optionValue="id"
-              [(ngModel)]="selectedId"
-              (onChange)="selectStandard()"
-          /></label>
-        </div>
-        <form class="fields" (ngSubmit)="saveStandard()">
-          <label
-            >Familia
-            <p-select
-              name="family"
-              ariaLabel="Familia"
-              [options]="families()"
-              optionLabel="name"
-              optionValue="id"
-              [(ngModel)]="standard.family_id"
-              required
-          /></label>
-          <label
-            >Código <input pInputText name="code" [(ngModel)]="standard.code" required
-          /></label>
-          <label
-            >Título <input pInputText name="title" [(ngModel)]="standard.title" required
-          /></label>
-          <label
-            >Edición <input pInputText name="edition" [(ngModel)]="standard.edition" required
-          /></label>
-          <label
-            >Categoría
-            <p-select
-              name="type"
-              ariaLabel="Categoría"
-              [options]="categories"
-              optionLabel="label"
-              optionValue="value"
-              [(ngModel)]="standard.type"
-          /></label>
-          <label
-            >Enlace oficial
-            <input pInputText name="url" [(ngModel)]="standard.official_url" type="url" required
-          /></label>
-          <label
-            >Tipo de acceso
-            <p-select
-              name="access"
-              ariaLabel="Tipo de acceso"
-              [options]="accessTypes"
-              optionLabel="label"
-              optionValue="value"
-              [(ngModel)]="standard.access_type"
-          /></label>
-          <label
-            >Introducción
-            <textarea pTextarea name="intro" [(ngModel)]="standard.introduction"></textarea>
-          </label>
-          <button pButton severity="secondary" [disabled]="busy()">
-            <span pButtonIcon class="pi pi-save" aria-hidden="true"></span>
-            <span pButtonLabel>Guardar norma</span>
-          </button>
-        </form>
-        @if (selectedId) {
+      <div class="actions catalog-standard-actions">
+        <button
+          pButton
+          severity="secondary"
+          type="button"
+          [disabled]="busy()"
+          (click)="openStandardEditor()"
+        >
+          <span pButtonIcon class="pi pi-book" aria-hidden="true"></span>
+          <span pButtonLabel>Gestionar normas</span>
+        </button>
+        @if (selectedStandard(); as entry) {
+          <span>{{ entry.code }} · {{ entry.title }}</span>
           <button
             pButton
-            severity="secondary"
+            text
+            severity="danger"
             type="button"
             [disabled]="busy()"
             (click)="archive('standards', selectedId)"
@@ -140,7 +95,149 @@ type Item = {
             Dar de baja norma
           </button>
         }
-      </p-panel>
+      </div>
+      <p-dialog
+        header="Gestionar norma"
+        [visible]="standardEditorVisible()"
+        (visibleChange)="standardEditorVisible.set($event)"
+        [modal]="true"
+        [draggable]="false"
+        [resizable]="false"
+        [style]="{ width: '40rem', maxWidth: 'calc(100vw - 2rem)' }"
+        closeAriaLabel="Cerrar editor de normas"
+      >
+        @if (error(); as message) {
+          <p-message severity="error">{{ message }}</p-message>
+        }
+        <div class="standard-editor-picker">
+          <label
+            >Norma a gestionar
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-list" aria-hidden="true" />
+              <p-select
+                ariaLabel="Norma a gestionar"
+                appendTo="body"
+                [disabled]="busy()"
+                [options]="standardOptions()"
+                optionLabel="label"
+                optionValue="id"
+                [(ngModel)]="selectedId"
+                (onChange)="selectStandard()" /></p-iconfield
+          ></label>
+        </div>
+        <form #standardForm="ngForm" class="standard-editor-form" (ngSubmit)="saveStandard()">
+          <label
+            >Familia
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-folder" aria-hidden="true" />
+              <p-select
+                name="family"
+                ariaLabel="Familia"
+                appendTo="body"
+                [options]="familyOptions()"
+                optionLabel="label"
+                optionValue="id"
+                [(ngModel)]="standard.family_id"
+                placeholder="Seleccionar familia"
+                required
+              >
+                <ng-template #selectedItem>{{ selectedFamilyLabel }}</ng-template>
+              </p-select>
+            </p-iconfield></label
+          >
+          <label
+            >Código
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-hashtag" aria-hidden="true" />
+              <input pInputText name="code" [(ngModel)]="standard.code" required /></p-iconfield
+          ></label>
+          <label class="standard-editor-wide"
+            >Título
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-file" aria-hidden="true" />
+              <input pInputText name="title" [(ngModel)]="standard.title" required /></p-iconfield
+          ></label>
+          <label
+            >Edición
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-calendar" aria-hidden="true" />
+              <input
+                pInputText
+                name="edition"
+                [(ngModel)]="standard.edition"
+                required /></p-iconfield
+          ></label>
+          <label
+            >Categoría
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-list" aria-hidden="true" />
+              <p-select
+                name="type"
+                ariaLabel="Categoría"
+                appendTo="body"
+                [options]="categories"
+                optionLabel="label"
+                optionValue="value"
+                [(ngModel)]="standard.type" /></p-iconfield
+          ></label>
+          <label
+            >Enlace oficial
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-link" aria-hidden="true" />
+              <input
+                pInputText
+                name="url"
+                [(ngModel)]="standard.official_url"
+                type="url"
+                required /></p-iconfield
+          ></label>
+          <label
+            >Tipo de acceso
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-list" aria-hidden="true" />
+              <p-select
+                name="access"
+                ariaLabel="Tipo de acceso"
+                appendTo="body"
+                [options]="accessTypes"
+                optionLabel="label"
+                optionValue="value"
+                [(ngModel)]="standard.access_type" /></p-iconfield
+          ></label>
+          <label class="standard-editor-wide"
+            >Introducción
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-align-left" aria-hidden="true" />
+              <textarea
+                pTextarea
+                rows="4"
+                name="intro"
+                [(ngModel)]="standard.introduction"
+              ></textarea>
+            </p-iconfield>
+          </label>
+          <div class="actions standard-editor-actions standard-editor-wide">
+            <button
+              pButton
+              text
+              severity="secondary"
+              type="button"
+              (click)="standardEditorVisible.set(false)"
+            >
+              Cancelar
+            </button>
+            <button
+              pButton
+              severity="contrast"
+              type="submit"
+              [disabled]="busy() || standardForm.invalid"
+            >
+              <span pButtonIcon class="pi pi-save" aria-hidden="true"></span>
+              <span pButtonLabel>Guardar norma</span>
+            </button>
+          </div>
+        </form>
+      </p-dialog>
       @if (selectedId) {
         <p-panel
           header="Apartados de la norma"
@@ -167,40 +264,61 @@ type Item = {
           </ul>
           <form class="fields" (ngSubmit)="saveSection()">
             <label
-              >Código <input pInputText name="sectionCode" [(ngModel)]="section.code" required
-            /></label>
+              >Código
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-hashtag" aria-hidden="true" />
+                <input
+                  pInputText
+                  name="sectionCode"
+                  [(ngModel)]="section.code"
+                  required /></p-iconfield
+            ></label>
             <label
-              >Nombre <input pInputText name="sectionName" [(ngModel)]="section.name" required
-            /></label>
+              >Nombre
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-sitemap" aria-hidden="true" />
+                <input
+                  pInputText
+                  name="sectionName"
+                  [(ngModel)]="section.name"
+                  required /></p-iconfield
+            ></label>
             <label
               >Tipo
-              <p-select
-                name="sectionType"
-                ariaLabel="Tipo de apartado"
-                [options]="sectionTypes"
-                optionLabel="label"
-                optionValue="value"
-                [(ngModel)]="section.type"
-            /></label>
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-list" aria-hidden="true" />
+                <p-select
+                  name="sectionType"
+                  ariaLabel="Tipo de apartado"
+                  [options]="sectionTypes"
+                  optionLabel="label"
+                  optionValue="value"
+                  [(ngModel)]="section.type" /></p-iconfield
+            ></label>
             <label
               >Apartado padre
-              <p-select
-                name="parent"
-                ariaLabel="Apartado padre"
-                [options]="parentOptions()"
-                optionLabel="label"
-                optionValue="id"
-                [(ngModel)]="section.parent_id"
-            /></label>
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-list" aria-hidden="true" />
+                <p-select
+                  name="parent"
+                  ariaLabel="Apartado padre"
+                  [options]="parentOptions()"
+                  optionLabel="label"
+                  optionValue="id"
+                  [(ngModel)]="section.parent_id" /></p-iconfield
+            ></label>
             <div class="filter-field">
               <label for="section-order">Orden</label>
-              <p-inputnumber
-                inputId="section-order"
-                name="sectionOrder"
-                [min]="0"
-                [useGrouping]="false"
-                [(ngModel)]="section.sort_order"
-              />
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-hashtag" aria-hidden="true" />
+                <p-inputnumber
+                  inputId="section-order"
+                  name="sectionOrder"
+                  [min]="0"
+                  [useGrouping]="false"
+                  [(ngModel)]="section.sort_order"
+                />
+              </p-iconfield>
             </div>
             <button pButton severity="secondary" [disabled]="busy()">
               <span pButtonIcon class="pi pi-save" aria-hidden="true"></span>
@@ -230,35 +348,56 @@ type Item = {
           <form class="fields" (ngSubmit)="saveItem()">
             <label
               >Apartado
-              <p-select
-                name="itemSection"
-                ariaLabel="Apartado"
-                [options]="sectionOptions()"
-                optionLabel="label"
-                optionValue="id"
-                [(ngModel)]="item.section_id"
-                required
-            /></label>
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-list" aria-hidden="true" />
+                <p-select
+                  name="itemSection"
+                  ariaLabel="Apartado"
+                  [options]="sectionOptions()"
+                  optionLabel="label"
+                  optionValue="id"
+                  [(ngModel)]="item.section_id"
+                  required /></p-iconfield
+            ></label>
             <label
-              >Código <input pInputText name="itemCode" [(ngModel)]="item.code" required
-            /></label>
+              >Código
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-hashtag" aria-hidden="true" />
+                <input pInputText name="itemCode" [(ngModel)]="item.code" required /></p-iconfield
+            ></label>
             <label
               >Enunciado
-              <textarea pTextarea name="statement" [(ngModel)]="item.statement" required></textarea>
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-align-left" aria-hidden="true" />
+                <textarea
+                  pTextarea
+                  name="statement"
+                  [(ngModel)]="item.statement"
+                  required
+                ></textarea>
+              </p-iconfield>
             </label>
             <label
               >Producto esperado
-              <input pInputText name="product" [(ngModel)]="item.expected_work_product"
-            /></label>
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-file" aria-hidden="true" />
+                <input
+                  pInputText
+                  name="product"
+                  [(ngModel)]="item.expected_work_product" /></p-iconfield
+            ></label>
             <div class="filter-field">
               <label for="item-order">Orden</label>
-              <p-inputnumber
-                inputId="item-order"
-                name="itemOrder"
-                [min]="0"
-                [useGrouping]="false"
-                [(ngModel)]="item.sort_order"
-              />
+              <p-iconfield iconPosition="left" class="icon-form-field">
+                <p-inputicon class="pi pi-hashtag" aria-hidden="true" />
+                <p-inputnumber
+                  inputId="item-order"
+                  name="itemOrder"
+                  [min]="0"
+                  [useGrouping]="false"
+                  [(ngModel)]="item.sort_order"
+                />
+              </p-iconfield>
             </div>
             <button pButton severity="secondary" [disabled]="busy()">
               <span pButtonIcon class="pi pi-save" aria-hidden="true"></span>
@@ -276,6 +415,9 @@ export class CatalogAdmin {
   readonly standards = input.required<Standard[]>();
   readonly changed = output<void>();
   readonly families = signal<Family[]>([]);
+  readonly familyOptions = computed(() =>
+    this.families().map(({ id, name }) => ({ id, label: name })),
+  );
   readonly sections = signal<Section[]>([]);
   readonly items = signal<Item[]>([]);
   readonly standardOptions = computed(() => [
@@ -309,6 +451,7 @@ export class CatalogAdmin {
   readonly error = signal('');
   readonly saved = signal('');
   readonly busy = signal(false);
+  readonly standardEditorVisible = signal(false);
   familyName = '';
   selectedId = '';
   standard = {
@@ -371,6 +514,22 @@ export class CatalogAdmin {
     this.items.set(result.items);
   }
 
+  selectedStandard() {
+    return this.standards().find(({ id }) => id === this.selectedId);
+  }
+
+  get selectedFamilyLabel() {
+    return this.families().find(({ id }) => id === this.standard.family_id)?.name ?? '';
+  }
+
+  async openStandardEditor() {
+    this.error.set('');
+    if (this.families().length === 0) await this.loadFamilies();
+    if (this.error()) return;
+    await this.selectStandard();
+    if (!this.error()) this.standardEditorVisible.set(true);
+  }
+
   selectStandard() {
     return this.run(async () => {
       if (!this.selectedId) {
@@ -404,6 +563,7 @@ export class CatalogAdmin {
       await this.loadChecklist();
       this.changed.emit();
       this.saved.set('Norma guardada.');
+      this.standardEditorVisible.set(false);
     });
   }
 
