@@ -31,3 +31,11 @@ it('renders a PDF and an Excel file carrying the assessment results', async () =
   expect(workbook.getWorksheet('Resumen')?.getCell('B3').value).toBe(70);
   expect(workbook.getWorksheet('Respuestas')?.getCell('A2').value).toBe('GP.1');
 });
+
+it('keeps the executive summary and findings on separate PDF pages', async () => {
+  const pdf = (await renderReport('PDF', fixture)).toString('latin1');
+  expect(pdf.match(/\/Type \/Page\b/g)).toHaveLength(3);
+  expect(pdf).toContain('/Title (Resumen)');
+  expect(pdf).toContain('/Title (Brechas)');
+  expect(pdf).toContain('/Title (Detalle)');
+});

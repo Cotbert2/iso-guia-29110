@@ -13,6 +13,7 @@ export type ReportSnapshot = {
   generated_at?: string;
   generated_by?: string;
   assessment: {
+    assessed_at?: Date | string;
     header_snapshot: Record<string, unknown>;
     compliance_percentage: string | null;
     implementation_status: string | null;
