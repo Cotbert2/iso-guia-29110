@@ -1,0 +1,155 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+async function signIn(page: Page, email: string, password: string) {
+  await page.goto('/');
+  await page.getByLabel('Correo electrónico').fill(email);
+  await page.getByLabel('Contraseña').fill(password);
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  await expect(page.getByRole('heading', { name: 'Biblioteca' })).toBeVisible();
+}
+
+test('evaluates a checklist, adds evidence, and exports the same result', async ({
+  page,
+  request,
+}) => {
+  const adminPassword = process.env['ISO_ADMIN_PASSWORD'];
+  if (!adminPassword) throw new Error('Run this suite against a seeded test database.');
+  const session = await request.post('/api/session', {
+    data: {
+      email: process.env['ISO_ADMIN_EMAIL'] ?? 'admin@example.test',
+      password: adminPassword,
+    },
+  });
+  expect(session.ok()).toBeTruthy();
+  const { token } = await session.json();
+  const email = `${randomUUID()}@example.test`;
+  const password = randomUUID();
+  const created = await request.post('/api/users', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { name: 'Evaluador de pruebas', email, password, role: 'evaluator' },
+  });
+  expect(created.ok()).toBeTruthy();
+
+  await signIn(page, email, password);
+  const sheetStart = performance.now();
+  await page.getByRole('button', { name: /29110-5-1-2/ }).click();
+  await expect(page.getByRole('heading', { name: 'Guía del Perfil Básico' })).toBeVisible();
+  const sheetMs = Math.round(performance.now() - sheetStart);
+  await page.getByRole('button', { name: 'Evaluar norma' }).click();
+  await page.getByText('Registrar organización o proyecto', { exact: true }).click();
+  const subjectName = `Equipo ${randomUUID()}`;
+  await page.getByLabel('Nombre', { exact: true }).fill(subjectName);
+  await page.getByRole('button', { name: 'Registrar', exact: true }).click();
+  await page.getByRole('button', { name: 'Biblioteca', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Guía del Perfil Básico' })).toBeVisible();
+  const checklistStart = performance.now();
+  // First click from an open standards sheet. The second click is the answer below.
+  await page.getByRole('button', { name: 'Evaluar para ' + subjectName }).click();
+  const item = page
+    .locator('article')
+    .filter({ has: page.getByRole('heading', { name: /^GP\.1\.1 ·/ }) });
+  const partial = item.getByRole('button', { name: 'Cumple parcialmente' });
+  await expect(partial).toBeVisible();
+  const checklistMs = Math.round(performance.now() - checklistStart);
+  expect(sheetMs).toBeLessThan(2000);
+  expect(checklistMs).toBeLessThan(2000);
+  await test.info().attach('local-load-times', {
+    body: JSON.stringify({ sheetMs, checklistMs }),
+    contentType: 'application/json',
+  });
+  console.log(`Local Chromium timings: sheet ${sheetMs} ms; checklist ${checklistMs} ms`);
+  await partial.click();
+  await expect(page.getByText('Cumplimiento actual: 0.75 %')).toBeVisible();
+  await item.getByText('Observaciones y evidencias').click();
+  await item.getByLabel('Enlace de evidencia').fill('https://example.org/plan');
+  await item.getByRole('button', { name: 'Adjuntar enlace' }).click();
+  await expect(item.getByRole('link', { name: 'https://example.org/plan' })).toBeVisible();
+
+  await item.getByLabel('Archivo de evidencia').setInputFiles({
+    name: 'evidencia.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('Evidencia de la prueba'),
+  });
+  await expect(item.getByRole('button', { name: 'evidencia.txt' })).toBeVisible();
+  const evidenceDownload = page.waitForEvent('download');
+  await item.getByRole('button', { name: 'evidencia.txt' }).click();
+  expect((await evidenceDownload).suggestedFilename()).toBe('evidencia.txt');
+
+  const capture = process.env['ISO_SMTP_CAPTURE'];
+  if (!capture) throw new Error('Run the suite through e2e/run-local.sh to capture delivery.');
+  await page.getByRole('button', { name: 'Elegir destinatarios' }).click();
+  await page
+    .getByLabel('Destinatarios')
+    .selectOption([
+      { label: 'Administración · ' + (process.env['ISO_ADMIN_EMAIL'] ?? 'admin@example.test') },
+      { label: 'Evaluador de pruebas · ' + email },
+    ]);
+  await page.getByRole('button', { name: 'Enviar reporte' }).click();
+  await expect(page.getByText(email + ' · Enviado')).toBeVisible();
+  const messages = readFileSync(capture, 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  expect(messages).toHaveLength(2);
+  expect(messages.some((message) => message.recipient === `<${email}>`)).toBeTruthy();
+  for (const message of messages) expect(message.message).toContain('filename=reporte.pdf');
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar reporte' }).click();
+  expect((await download).suggestedFilename()).toBe('reporte.pdf');
+  const reportFile = await (await download).path();
+  if (process.env['ISO_E2E_REPORT']) {
+    const { copyFileSync } = await import('node:fs');
+    copyFileSync(reportFile, process.env['ISO_E2E_REPORT']);
+  }
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+  await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeVisible();
+});
+
+test('consultor can browse without managing accounts and its token is revoked at logout', async ({
+  request,
+}) => {
+  const adminPassword = process.env['ISO_ADMIN_PASSWORD'];
+  if (!adminPassword) throw new Error('Run this suite against a seeded test database.');
+  const session = await request.post('/api/session', {
+    data: {
+      email: process.env['ISO_ADMIN_EMAIL'] ?? 'admin@example.test',
+      password: adminPassword,
+    },
+  });
+  const { token: adminToken } = await session.json();
+  const email = `${randomUUID()}@example.test`;
+  const password = randomUUID();
+  const user = await request.post('/api/users', {
+    headers: { Authorization: `Bearer ${adminToken}` },
+    data: { name: 'Consulta de pruebas', email, password, role: 'consultant' },
+  });
+  expect(user.status()).toBe(201);
+  const login = await request.post('/api/session', { data: { email, password } });
+  const { token } = await login.json();
+  const headers = { Authorization: `Bearer ${token}` };
+  expect((await request.get('/api/catalog', { headers })).status()).toBe(200);
+  expect((await request.get('/api/users', { headers })).status()).toBe(403);
+  expect((await request.post('/api/subjects', { headers, data: {} })).status()).toBe(403);
+  expect((await request.delete('/api/session', { headers })).status()).toBe(204);
+  expect((await request.get('/api/catalog', { headers })).status()).toBe(401);
+});
+
+test('login supports keyboard navigation and automated accessibility checks', async ({ page }) => {
+  await page.goto('/');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'ISO/IEC 29110' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Correo electrónico')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByLabel('Contraseña')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Iniciar sesión' })).toBeFocused();
+  const result = await new AxeBuilder({ page })
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+    .analyze();
+  expect(result.violations).toEqual([]);
+});
