@@ -102,7 +102,10 @@ export class PostgresReports {
         current.push(entry);
         byResponse.set(entry.response_id, current);
       }
+      const generatedAt = new Date().toISOString();
       const snapshot: ReportSnapshot = {
+        generated_at: generatedAt,
+        generated_by: actor.name,
         assessment,
         answers: answers.map((answer) => ({
           ...answer,
@@ -110,8 +113,8 @@ export class PostgresReports {
         })),
       };
       const [report] = await manager.query<Report[]>(
-        'INSERT INTO reports (assessment_id, generated_by, format, report_data, request_key) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-        [assessmentId, actor.id, format, snapshot, key],
+        'INSERT INTO reports (assessment_id, generated_by, format, report_data, request_key, generated_at) VALUES ($1, $2, $3, $4, $5, $6) RETURNING *',
+        [assessmentId, actor.id, format, snapshot, key, generatedAt],
       );
       if (recipients.length) {
         await manager.query(

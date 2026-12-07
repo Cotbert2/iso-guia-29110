@@ -42,6 +42,8 @@ export async function renderReport(
       'Respaldo de evidencias',
       assessment.evidence_complete ? 'Completo' : 'Pendiente',
     ],
+    ['Generado por', data.generated_by ?? '—'],
+    ['Fecha de generación (UTC)', data.generated_at ?? '—'],
   ];
   const rows = data.answers.map((row) => [
     row.item_snapshot.code,
@@ -60,6 +62,7 @@ export async function renderReport(
     const workbook = new ExcelJS.Workbook();
     const info = workbook.addWorksheet('Resumen');
     info.addRows(summary);
+    info.getCell('B3').numFmt = '0.00';
     info.columns = [{ width: 28 }, { width: 45 }];
     const checklist = workbook.addWorksheet('Respuestas');
     checklist.addRow([
@@ -89,8 +92,11 @@ export async function renderReport(
     document.fontSize(19).text('ISO-Guía 29110');
     document.fontSize(14).text('Reporte de evaluación').moveDown();
     document.fontSize(11);
-    for (const [name, value] of summary)
-      document.text(`${name}: ${value ?? '—'}`);
+    for (const [name, value] of summary) {
+      const display =
+        typeof value === 'number' ? value.toFixed(2) : (value ?? '—');
+      document.text(`${name}: ${display}`);
+    }
     document
       .moveDown()
       .fontSize(14)
