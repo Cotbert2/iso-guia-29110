@@ -1,0 +1,13 @@
+{$API_DOMAIN} {
+	handle /api/* {
+		request_body {
+			max_size 6MB
+		}
+		header Cache-Control "no-store"
+		reverse_proxy backend:3000
+	}
+
+	handle {
+		respond 404
+	}
+}

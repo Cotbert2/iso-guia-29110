@@ -1,0 +1,50 @@
+#!/bin/sh
+set -eu
+umask 077
+export PATH="/snap/bin:$PATH"
+export AWS_PAGER=''
+export AWS_REGION='${region}'
+export API_DOMAIN='${api_domain}'
+export FRONTEND_ORIGIN='${frontend_origin}'
+export EVIDENCE_BUCKET='${evidence_bucket}'
+export SMTP_FROM='${smtp_from}'
+
+test -n "$SSM_ImageTag"
+cloud-init status --wait
+cd /opt/iso-guia
+exec 9>.deploy.lock
+flock -w 60 9
+printf '%s' '${compose_base64}' | base64 -d > compose.yaml
+printf '%s' '${caddy_base64}' | base64 -d > Caddyfile
+
+runtime=$(aws ssm get-parameter --region "$AWS_REGION" --name '${runtime_parameter}' \
+  --with-decryption --query Parameter.Value --output text)
+POSTGRES_PASSWORD=$(printf '%s' "$runtime" | jq -er '.POSTGRES_PASSWORD | strings | select(length >= 16)')
+JWT_SECRET=$(printf '%s' "$runtime" | jq -er '.JWT_SECRET | strings | select(length >= 32)')
+SMTP_URL=$(printf '%s' "$runtime" | jq -er '.SMTP_URL | strings | select(startswith("smtps://"))')
+password_uri=$(printf '%s' "$POSTGRES_PASSWORD" | jq -sRr @uri)
+DATABASE_URL="postgresql://iso_guia:$password_uri@postgres:5432/iso_guia"
+BACKEND_IMAGE='${repository_url}':"$SSM_ImageTag"
+export POSTGRES_PASSWORD JWT_SECRET SMTP_URL DATABASE_URL BACKEND_IMAGE
+
+docker_config=$(mktemp -d)
+trap 'rm -rf "$docker_config"' EXIT
+export DOCKER_CONFIG="$docker_config"
+aws ecr get-login-password --region "$AWS_REGION" |
+  docker login --username AWS --password-stdin '${registry}'
+docker compose pull
+docker compose up -d --wait --wait-timeout 90 postgres
+docker compose run --rm --no-deps backend node dist/infrastructure/database/migrate.js
+
+if [ ! -f .seeded ]; then
+  ISO_ADMIN_EMAIL=$(printf '%s' "$runtime" | jq -er '.ISO_ADMIN_EMAIL | strings | select(length > 0)')
+  ISO_ADMIN_PASSWORD=$(printf '%s' "$runtime" | jq -er '.ISO_ADMIN_PASSWORD | strings | select(length >= 12)')
+  export ISO_ADMIN_EMAIL ISO_ADMIN_PASSWORD
+  docker compose run --rm --no-deps -e ISO_ADMIN_EMAIL -e ISO_ADMIN_PASSWORD \
+    -e ISO_SEED_DEMO=true backend node dist/infrastructure/database/seed.js
+  touch .seeded
+  unset ISO_ADMIN_EMAIL ISO_ADMIN_PASSWORD
+fi
+unset runtime password_uri
+
+docker compose up -d --wait --wait-timeout 120

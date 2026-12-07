@@ -1,0 +1,10 @@
+aws_region      = "us-east-1"
+route53_zone_id = "REEMPLAZAR_ID_DE_ZONA"
+api_domain      = "api.example.org"
+smtp_from       = "reportes@example.org"
+
+# Indica un ARN si la cuenta ya tiene el proveedor OIDC de GitHub.
+# github_oidc_provider_arn = "arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com"
+
+# Fija la AMI revisada para controlar cuándo se reemplaza la EC2.
+# ami_id = "ami-..."
