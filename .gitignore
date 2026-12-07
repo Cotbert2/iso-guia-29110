@@ -21,3 +21,11 @@ Thumbs.db
 
 playwright-report/
 test-results/
+
+# Terraform runtime data
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json

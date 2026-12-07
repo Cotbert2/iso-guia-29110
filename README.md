@@ -12,7 +12,7 @@ Aplicación web para consultar la familia ISO/IEC 29110, evaluar organizaciones 
    docker compose exec backend node dist/infrastructure/database/seed.js
    ```
 
-3. Abre <http://localhost:8080> o el puerto definido por `ISO_FRONTEND_PORT`. Inicia sesión con `ISO_ADMIN_EMAIL` y `ISO_ADMIN_PASSWORD`. Crea usuarios Evaluador y Consultor desde **Usuarios**.
+3. Abre <http://localhost:8080> o el puerto definido por `ISO_FRONTEND_PORT`. Inicia sesión con `ISO_ADMIN_EMAIL` y `ISO_ADMIN_PASSWORD`. Configura `ISO_ADMIN_NAME` para definir el nombre visible de la cuenta inicial. Crea usuarios Evaluador y Consultor desde **Usuarios**.
 4. Si vas a probar los envíos en esta instalación, configura `SMTP_URL` y `SMTP_FROM` y recrea el servicio backend. Usa un servidor de pruebas para evitar envíos externos accidentales.
 
 El frontend se comunica con NestJS mediante el proxy de Nginx. PostgreSQL conserva los datos en un volumen y el puerto publicado queda limitado a la máquina local. El backend guarda las evidencias en el volumen local. Con `EVIDENCE_BUCKET` configurado, puede usar un bucket privado mediante credenciales y región de AWS suministradas al proceso.
@@ -45,3 +45,7 @@ La última orden inicia una base PostgreSQL temporal y un servidor SMTP local de
 - **Administrador:** crea cuentas y asigna roles, y gestiona normas, apartados e ítems desde la biblioteca.
 - **Consultor:** consulta las fichas, sus fuentes, el mapa y las listas disponibles.
 - **Evaluador:** registra una organización o proyecto, abre una evaluación, responde los ítems y adjunta evidencias. Puede filtrar por proceso o respuesta, consultar el tablero y el historial, y exportar PDF o XLSX. Para enviar por correo selecciona los usuarios y consulta el estado de cada entrega.
+
+## Infraestructura y CI/CD
+
+La definición de Terraform y la configuración prevista para AWS se documentan en [infra/README.md](infra/README.md). El flujo de verificación y publicación está en [ci-cd.yml](.github/workflows/ci-cd.yml).

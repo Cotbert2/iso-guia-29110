@@ -1,5 +1,5 @@
 import { FileUpload } from 'primeng/fileupload';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService, MessageService } from 'primeng/api';
 import { ToolbarModule } from 'primeng/toolbar';
 import { TableModule } from 'primeng/table';
 import { ProgressBar } from 'primeng/progressbar';
@@ -11,13 +11,20 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, type OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { filter } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
+import { Chip } from 'primeng/chip';
+import { Dialog } from 'primeng/dialog';
 import { InputTextModule } from 'primeng/inputtext';
 import { Select } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
+import { TabsModule } from 'primeng/tabs';
+import { Toast } from 'primeng/toast';
 import {
   displayStatus,
   type Actor,
@@ -38,13 +45,18 @@ import { PortalApi } from './infrastructure/portal-api';
   selector: 'app-root',
   imports: [
     FormsModule,
+    RouterLink,
     DatePipe,
     DecimalPipe,
     CatalogAdmin,
     ButtonModule,
     CardModule,
+    Chip,
+    Dialog,
     InputTextModule,
     TagModule,
+    TabsModule,
+    Toast,
     Select,
     ConfirmDialogModule,
     FileUpload,
@@ -58,18 +70,22 @@ import { PortalApi } from './infrastructure/portal-api';
     ToolbarModule,
   ],
   templateUrl: './app.html',
-  providers: [ConfirmationService],
+  providers: [ConfirmationService, MessageService],
 })
-export class App {
+export class App implements OnInit {
   private readonly confirmation = inject(ConfirmationService);
+  private readonly messages = inject(MessageService);
   private readonly api = inject(PortalApi);
+  private readonly router = inject(Router);
   private readonly portal = new PortalUseCases(this.api);
   private busyOperations = 0;
+  readonly restoringSession = signal(this.portal.hasSession());
+  readonly helpVisible = signal(false);
   readonly actor = signal<Actor | null>(null);
   readonly busy = signal(false);
   readonly error = signal('');
-  readonly notice = signal('');
   readonly tab = signal<'catalog' | 'evaluations' | 'users'>('catalog');
+  readonly assessmentId = signal<string | null>(null);
   readonly groups = signal<Array<{ type: string; standards: Standard[] }>>([]);
   readonly links = signal<CatalogResult['links']>([]);
   readonly standards = computed(() => this.groups().flatMap((group) => group.standards));
@@ -91,6 +107,10 @@ export class App {
   readonly subjects = signal<Subject[]>([]);
   readonly history = signal<Assessment[]>([]);
   readonly detail = signal<AssessmentDetail | null>(null);
+  readonly activeDetail = computed(() => {
+    const detail = this.detail();
+    return detail?.assessment.id === this.assessmentId() ? detail : null;
+  });
   readonly dashboard = signal<Dashboard | null>(null);
   readonly users = signal<Actor[]>([]);
   readonly assignees = signal<Actor[]>([]);
@@ -177,8 +197,19 @@ export class App {
   filter = '';
   offset = 0;
   reportFormat = 'PDF';
+  detailTab = 'checklist';
+  evaluationDialog: 'subject' | 'assessment' | null = null;
   recipients: string[] = [];
   evidenceUrl: Record<string, string> = {};
+
+  constructor() {
+    this.router.events
+      .pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => void this.syncRoute());
+  }
 
   private async run(action: () => Promise<void>) {
     this.busyOperations++;
@@ -210,24 +241,57 @@ export class App {
     return this.run(() => this.loadCatalog());
   }
 
+  async ngOnInit() {
+    if (!this.restoringSession()) return;
+    try {
+      await this.run(async () => {
+        let actor: Actor;
+        try {
+          actor = await this.portal.restoreSession();
+        } catch (error) {
+          if (error instanceof HttpErrorResponse && error.status === 401) {
+            this.portal.forgetSession();
+            return;
+          }
+          throw error;
+        }
+        await this.enterPortal(actor);
+      });
+    } finally {
+      this.restoringSession.set(false);
+    }
+  }
+
+  private async enterPortal(actor: Actor) {
+    this.actor.set(actor);
+    await this.loadCatalog();
+    if (actor.role === 'evaluator') {
+      await this.loadSubjects();
+      this.assignees.set(await this.api.get<Actor[]>('users'));
+    }
+    await this.syncRoute();
+  }
+
   login() {
     return this.run(async () => {
       const actor = await this.portal.login(this.email, this.password);
-      this.actor.set(actor);
       this.password = '';
-      await this.loadCatalog();
-      if (actor.role === 'evaluator') {
-        await this.loadSubjects();
-        this.assignees.set(await this.api.get<Actor[]>('users'));
-      }
+      await this.enterPortal(actor);
     });
   }
 
   logout() {
     return this.run(async () => {
-      await this.portal.logout();
+      try {
+        await this.portal.logout();
+      } catch (error) {
+        if (!(error instanceof HttpErrorResponse && error.status === 401)) throw error;
+        this.portal.forgetSession();
+      }
       this.actor.set(null);
       this.tab.set('catalog');
+      this.assessmentId.set(null);
+      this.evaluationDialog = null;
       this.groups.set([]);
       this.links.set([]);
       this.selected.set(null);
@@ -244,8 +308,14 @@ export class App {
       this.standardId = '';
       this.reportId.set('');
       this.recipients = [];
-      this.notice.set('');
+      this.messages.clear();
+      await this.router.navigate(['/biblioteca'], { replaceUrl: true });
     });
+  }
+
+  clearStandard() {
+    this.selected.set(null);
+    this.checklistPreview.set([]);
   }
 
   selectStandard(id: string) {
@@ -264,11 +334,27 @@ export class App {
     });
   }
 
-  selectTab(tab: 'catalog' | 'evaluations' | 'users') {
+  private async syncRoute() {
+    const route = this.router.routerState.snapshot.root.firstChild;
+    const actor = this.actor();
+    if (!route || !actor) return;
+    if (route.data['role'] && route.data['role'] !== actor.role) {
+      await this.router.navigate(['/biblioteca'], { replaceUrl: true });
+      return;
+    }
+
+    const tab = route.data['tab'] as 'catalog' | 'evaluations' | 'users';
+    const id = route.paramMap.get('assessmentId');
+    const changed = this.assessmentId() !== id;
     this.tab.set(tab);
+    this.assessmentId.set(id);
+    if (tab !== 'evaluations' || id) this.evaluationDialog = null;
+    if (changed) this.detail.set(null);
+
+    if (tab === 'catalog') return;
     return this.run(async () => {
-      if (tab === 'evaluations') await this.loadSubjects();
       if (tab === 'users') this.users.set(await this.api.get<Actor[]>('users'));
+      if (id && changed) await this.loadAssessment(id);
     });
   }
 
@@ -282,77 +368,109 @@ export class App {
       this.subjectId = subject.id;
       await this.loadSubjects();
       await this.loadHistory();
+      this.closeEvaluationDialog();
     });
+  }
+
+  closeEvaluationDialog() {
+    this.evaluationDialog = null;
+    this.error.set('');
   }
 
   useStandard(id: string) {
     this.standardId = id;
-    return this.selectTab('evaluations');
+    return this.router.navigate(['/evaluaciones']);
   }
 
   openFromCatalog(standardId: string, subjectId: string) {
     this.standardId = standardId;
     this.subjectId = subjectId;
-    this.tab.set('evaluations');
     return this.run(async () => {
       await this.loadHistory();
       const current = this.history().find(
         (entry) => entry.standard_id === standardId && !entry.closed_at,
       );
-      if (current) await this.loadAssessment(current.id);
-      else {
-        const created = await this.portal.open(subjectId, standardId);
-        await this.loadHistory();
-        await this.loadAssessment(created.id);
-      }
+      const assessment = current ?? (await this.portal.open(subjectId, standardId));
+      if (!current) await this.loadHistory();
+      await this.viewAssessment(assessment.id);
     });
   }
 
   private async loadHistory() {
-    this.history.set(this.subjectId ? await this.portal.history(this.subjectId) : []);
-    this.dashboard.set(this.subjectId ? await this.portal.dashboard(this.subjectId) : null);
+    const subjectId = this.subjectId;
+    if (!subjectId) {
+      this.history.set([]);
+      this.dashboard.set(null);
+      return;
+    }
+    const [history, dashboard] = await Promise.all([
+      this.portal.history(subjectId),
+      this.portal.dashboard(subjectId),
+    ]);
+    if (this.subjectId === subjectId) {
+      this.history.set(history);
+      this.dashboard.set(dashboard);
+    }
   }
 
   changeSubject() {
-    this.detail.set(null);
     this.compared.set([]);
-    return this.run(() => this.loadHistory());
+    this.history.set([]);
+    this.dashboard.set(null);
+    return this.run(async () => {
+      if (this.assessmentId()) await this.router.navigate(['/evaluaciones']);
+      await this.loadHistory();
+    });
   }
 
   startAssessment() {
     return this.run(async () => {
       const assessment = await this.portal.open(this.subjectId, this.standardId);
       await this.loadHistory();
-      await this.loadAssessment(assessment.id);
+      await this.viewAssessment(assessment.id);
     });
   }
 
   private async loadAssessment(id: string) {
+    this.detailTab = 'checklist';
     this.processId = '';
     this.filter = '';
     this.offset = 0;
     this.reportId.set('');
     this.deliveries.set([]);
     await this.loadDetail(id);
+    const assessment = this.activeDetail()?.assessment;
+    if (!assessment || assessment.id !== id) return;
+    this.standardId = assessment.standard_id;
+    if (this.subjectId !== assessment.subject_id) {
+      this.subjectId = assessment.subject_id;
+      await this.loadHistory();
+    }
   }
 
   viewAssessment(id: string) {
-    return this.run(() => this.loadAssessment(id));
+    return this.router.navigate(['/evaluaciones', id]);
   }
 
   private async loadDetail(id: string) {
-    this.detail.set(
-      await this.portal.checklist(id, {
-        offset: this.offset,
-        processId: this.processId,
-        filter: this.filter,
-      }),
-    );
+    const detail = await this.portal.checklist(id, {
+      offset: this.offset,
+      processId: this.processId,
+      filter: this.filter,
+    });
+    if (this.assessmentId() === id) this.detail.set(detail);
   }
 
   applyFilter(id: string) {
     this.offset = 0;
     return this.run(() => this.loadDetail(id));
+  }
+
+  showGaps(id: string) {
+    this.processId = '';
+    this.filter = 'gap';
+    this.detailTab = 'checklist';
+    return this.applyFilter(id);
   }
 
   page(id: string, direction: number) {
@@ -370,7 +488,9 @@ export class App {
       });
       await this.loadDetail(id);
       await this.loadHistory();
-      this.notice.set('Respuesta guardada.');
+      if (this.assessmentId() === id) {
+        this.messages.add({ severity: 'success', summary: 'Respuesta guardada.' });
+      }
     });
   }
 
@@ -438,6 +558,10 @@ export class App {
         ? items.filter(({ id }) => id !== assessment.id)
         : [...items.slice(-1), assessment],
     );
+  }
+
+  isCompared(id: string) {
+    return this.compared().some((assessment) => assessment.id === id);
   }
 
   downloadReport(id: string) {

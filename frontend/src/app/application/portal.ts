@@ -18,6 +18,7 @@ export type Standard = {
 export type Subject = { id: string; name: string; target_profile: string; team_size: number };
 export type Assessment = {
   id: string;
+  subject_id: string;
   standard_id: string;
   closed_at: string | null;
   assessed_at: string;

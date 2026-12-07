@@ -56,7 +56,11 @@ describe('App', () => {
     await fixture.whenStable();
     const page = fixture.nativeElement as HTMLElement;
     expect(page.querySelector('p-toolbar.p-toolbar')).not.toBeNull();
-    expect(page.querySelector('p-table table tbody')?.textContent).toContain('Perfil Básico');
+    expect(page.querySelector('p-chip .p-chip-label')?.textContent).toContain('QA');
+    expect(page.querySelector('.catalog-layout')).not.toBeNull();
+    expect(page.querySelector('p-card.catalog-group p-table table tbody')?.textContent).toContain(
+      'Perfil Básico',
+    );
   });
 
   it('should render title', async () => {

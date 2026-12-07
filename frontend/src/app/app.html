@@ -1,49 +1,46 @@
 <header>
   <p-toolbar class="topbar" aria-label="Navegación de ISO/IEC 29110">
     <ng-template #start>
-      <a class="brand" href="/">ISO/IEC 29110</a>
+      <a class="brand" routerLink="/biblioteca">ISO/IEC 29110</a>
       @if (actor(); as user) {
         <nav aria-label="Módulos">
-          <button
+          <a
             pButton
             text
-            type="button"
+            routerLink="/biblioteca"
             [attr.aria-current]="tab() === 'catalog' ? 'page' : null"
-            (click)="selectTab('catalog')"
           >
             <span pButtonIcon class="pi pi-book" aria-hidden="true"></span>
             <span pButtonLabel>Biblioteca</span>
-          </button>
+          </a>
           @if (user.role === 'evaluator') {
-            <button
+            <a
               pButton
               text
-              type="button"
+              routerLink="/evaluaciones"
               [attr.aria-current]="tab() === 'evaluations' ? 'page' : null"
-              (click)="selectTab('evaluations')"
             >
               <span pButtonIcon class="pi pi-list-check" aria-hidden="true"></span>
               <span pButtonLabel>Evaluaciones</span>
-            </button>
+            </a>
           }
           @if (user.role === 'administrator') {
-            <button
+            <a
               pButton
               text
-              type="button"
+              routerLink="/usuarios"
               [attr.aria-current]="tab() === 'users' ? 'page' : null"
-              (click)="selectTab('users')"
             >
               <span pButtonIcon class="pi pi-users" aria-hidden="true"></span>
               <span pButtonLabel>Usuarios</span>
-            </button>
+            </a>
           }
         </nav>
       }
     </ng-template>
     <ng-template #end>
       @if (actor(); as user) {
-        <span class="session">{{ user.name }}</span>
+        <p-chip [label]="user.name" icon="pi pi-user" />
         <p-tag severity="info" [value]="roleLabels[user.role]" />
         <button pButton severity="secondary" type="button" (click)="logout()">
           <span pButtonIcon class="pi pi-sign-out" aria-hidden="true"></span>
@@ -54,14 +51,16 @@
   </p-toolbar>
 </header>
 <p-confirmdialog />
-<main>
-  @if (error(); as message) {
-    <p-message severity="error">{{ message }}</p-message>
+<p-toast position="top-right" [style]="{ maxWidth: 'calc(100vw - 2.5rem)' }" />
+<main [class.login-page]="!actor()">
+  @if (!evaluationDialog) {
+    @if (error(); as message) {
+      <p-message severity="error">{{ message }}</p-message>
+    }
   }
-  @if (notice(); as message) {
-    <p-message severity="success" role="status">{{ message }}</p-message>
-  }
-  @if (!actor()) {
+  @if (restoringSession()) {
+    <p-message severity="info" role="status">Comprobando sesión…</p-message>
+  } @else if (!actor()) {
     <p-card class="login">
       <h1>ISO/IEC 29110</h1>
       <form class="stack" (ngSubmit)="login()">
@@ -103,41 +102,49 @@
             (changed)="refreshCatalog()"
           ></app-catalog-admin>
         }
-        <div class="layout">
-          <p-panel class="panel">
+        <div class="catalog-layout">
+          <div class="catalog-groups">
             @for (group of groups(); track group.type) {
-              <h2>{{ groupLabels[group.type] }}</h2>
-              <p-table
-                [value]="group.standards"
-                ariaLabelledBy="catalog-heading"
-                size="small"
-                stripedRows
-              >
-                <ng-template #header>
-                  <tr>
-                    <th scope="col">Norma</th>
-                    <th scope="col">Acceso</th>
-                  </tr>
-                </ng-template>
-                <ng-template #body let-entry>
-                  <tr>
-                    <td>
-                      <button
-                        pButton
-                        text
-                        class="link-button"
-                        type="button"
-                        (click)="selectStandard(entry.id)"
-                      >
-                        {{ entry.code }} · {{ entry.title }}
-                      </button>
-                    </td>
-                    <td>
-                      <p-tag severity="secondary" [value]="accessLabels[entry.access_type]" />
-                    </td>
-                  </tr>
-                </ng-template>
-              </p-table>
+              <p-card class="catalog-group">
+                <h2 [id]="'catalog-group-' + group.type">{{ groupLabels[group.type] }}</h2>
+                <p-table
+                  [value]="group.standards"
+                  [attr.aria-labelledby]="'catalog-group-' + group.type"
+                  size="small"
+                  stripedRows
+                >
+                  <ng-template #header>
+                    <tr class="sr-only">
+                      <th scope="col">Norma</th>
+                      <th scope="col">Acceso</th>
+                    </tr>
+                  </ng-template>
+                  <ng-template #body let-entry>
+                    <tr>
+                      <td>
+                        <button
+                          pButton
+                          text
+                          class="catalog-entry"
+                          type="button"
+                          [attr.aria-pressed]="selected()?.id === entry.id"
+                          (click)="selectStandard(entry.id)"
+                        >
+                          <span class="catalog-code">{{ entry.code }}</span>
+                          <span class="catalog-title">{{ entry.title }}</span>
+                        </button>
+                      </td>
+                      <td>
+                        <p-tag
+                          class="catalog-access"
+                          [severity]="entry.access_type === 'free' ? 'success' : 'secondary'"
+                          [value]="accessLabels[entry.access_type]"
+                        />
+                      </td>
+                    </tr>
+                  </ng-template>
+                </p-table>
+              </p-card>
             } @empty {
               <p>No hay normas disponibles.</p>
             }
@@ -146,7 +153,7 @@
                 header="Mapa de normas relacionadas"
                 [toggleable]="true"
                 [collapsed]="true"
-                class="subpanel"
+                class="catalog-map"
               >
                 @for (group of mapNodes(); track group.source.id) {
                   <div class="standard-map">
@@ -176,79 +183,103 @@
                 }
               </p-panel>
             }
-          </p-panel>
+          </div>
+        </div>
+        <p-dialog
+          [visible]="selected() !== null"
+          (visibleChange)="!$event && clearStandard()"
+          [modal]="true"
+          [draggable]="false"
+          [resizable]="false"
+          [style]="{ width: '42rem', maxWidth: 'calc(100vw - 2rem)' }"
+          closeAriaLabel="Cerrar ficha"
+        >
+          <ng-template #header let-titleId="ariaLabelledBy">
+            @if (selected(); as standard) {
+              <div>
+                <p class="catalog-code">{{ standard.code }} · Edición {{ standard.edition }}</p>
+                <h2 [id]="titleId">{{ standard.title }}</h2>
+              </div>
+            }
+          </ng-template>
           @if (selected(); as standard) {
-            <p-panel class="panel">
-              <h2>{{ standard.title }}</h2>
-              <p>{{ standard.code }} · Edición {{ standard.edition }}</p>
-              @if (standard.introduction) {
-                <p>{{ standard.introduction }}</p>
-              }
-              <p>
-                <a [href]="standard.official_url" target="_blank" rel="noopener noreferrer"
-                  >Consultar documento oficial</a
+            @if (standard.introduction) {
+              <p>{{ standard.introduction }}</p>
+            }
+            <p>
+              <a [href]="standard.official_url" target="_blank" rel="noopener noreferrer"
+                >Consultar documento oficial</a
+              >
+              · {{ accessLabels[standard.access_type] }}
+            </p>
+            @if (standard.sources?.length) {
+              <h3>Fuentes consultadas</h3>
+              <ul>
+                @for (source of standard.sources; track source.url) {
+                  <li>
+                    <a [href]="source.url" target="_blank" rel="noopener noreferrer">{{
+                      source.title
+                    }}</a>
+                  </li>
+                }
+              </ul>
+            }
+            <div class="actions">
+              <button pButton severity="secondary" type="button" (click)="preview(standard.id)">
+                <span pButtonIcon class="pi pi-list-check" aria-hidden="true"></span>
+                <span pButtonLabel>Ver lista de verificación</span>
+              </button>
+              @if (actor()?.role === 'evaluator') {
+                <button
+                  pButton
+                  severity="contrast"
+                  type="button"
+                  (click)="useStandard(standard.id)"
                 >
-                · {{ accessLabels[standard.access_type] }}
-              </p>
-              @if (standard.sources?.length) {
-                <h3>Fuentes consultadas</h3>
-                <ul>
-                  @for (source of standard.sources; track source.url) {
-                    <li>
-                      <a [href]="source.url" target="_blank" rel="noopener noreferrer">{{
-                        source.title
-                      }}</a>
-                    </li>
-                  }
-                </ul>
-              }
-              <div class="actions">
-                <button pButton severity="secondary" type="button" (click)="preview(standard.id)">
-                  <span pButtonIcon class="pi pi-list-check" aria-hidden="true"></span>
-                  <span pButtonLabel>Ver lista de verificación</span>
+                  <span pButtonIcon class="pi pi-check-square" aria-hidden="true"></span>
+                  <span pButtonLabel>Evaluar norma</span>
                 </button>
-                @if (actor()?.role === 'evaluator') {
+                @for (subject of subjects().slice(0, 5); track subject.id) {
                   <button
                     pButton
-                    severity="contrast"
+                    severity="secondary"
                     type="button"
-                    (click)="useStandard(standard.id)"
+                    [disabled]="busy()"
+                    (click)="openFromCatalog(standard.id, subject.id)"
                   >
-                    <span pButtonIcon class="pi pi-check-square" aria-hidden="true"></span>
-                    <span pButtonLabel>Evaluar norma</span>
+                    Evaluar para {{ subject.name }}
                   </button>
-                  @for (subject of subjects().slice(0, 5); track subject.id) {
-                    <button
-                      pButton
-                      severity="secondary"
-                      type="button"
-                      [disabled]="busy()"
-                      (click)="openFromCatalog(standard.id, subject.id)"
-                    >
-                      Evaluar para {{ subject.name }}
-                    </button>
-                  }
                 }
-              </div>
-              @if (checklistPreview().length) {
-                <ol>
-                  @for (item of checklistPreview(); track item.id) {
-                    <li>{{ item.code }} · {{ item.statement }}</li>
-                  }
-                </ol>
               }
-            </p-panel>
+            </div>
+            @if (checklistPreview().length) {
+              <ol>
+                @for (item of checklistPreview(); track item.id) {
+                  <li>{{ item.code }} · {{ item.statement }}</li>
+                }
+              </ol>
+            }
           }
-        </div>
+        </p-dialog>
       } @else if (tab() === 'evaluations') {
-        <h1>Evaluaciones</h1>
-        <p-panel class="panel">
-          <h2>Organización o proyecto</h2>
-          <form class="fields" (ngSubmit)="startAssessment()">
+        @if (!assessmentId()) {
+          <header class="evaluations-heading">
+            <h1>Evaluaciones</h1>
+            <button
+              pButton
+              type="button"
+              severity="contrast"
+              [disabled]="!subjectId || busy()"
+              (click)="evaluationDialog = 'assessment'"
+            >
+              <span pButtonIcon class="pi pi-plus" aria-hidden="true"></span>
+              <span pButtonLabel>Nueva evaluación</span>
+            </button>
+          </header>
+          <div class="fields evaluation-selector">
             <div class="filter-field">
               <span>Organización o proyecto</span>
               <p-select
-                name="subject"
                 ariaLabel="Organización o proyecto"
                 placeholder="Seleccionar"
                 [options]="subjects()"
@@ -258,29 +289,136 @@
                 (onChange)="changeSubject()"
               />
             </div>
-            <div class="filter-field">
-              <span>Norma</span>
-              <p-select
-                name="standard"
-                ariaLabel="Norma"
-                placeholder="Seleccionar"
-                [options]="standardOptions()"
-                optionLabel="label"
-                optionValue="id"
-                [(ngModel)]="standardId"
-              />
-            </div>
-            <button pButton severity="contrast" [disabled]="busy() || !subjectId || !standardId">
-              Crear evaluación
+            <button
+              pButton
+              type="button"
+              severity="secondary"
+              aria-label="Registrar organización o proyecto"
+              (click)="evaluationDialog = 'subject'"
+            >
+              <span pButtonIcon class="pi pi-plus" aria-hidden="true"></span>
+              <span pButtonLabel>Registrar</span>
             </button>
-          </form>
-          <p-panel
-            header="Registrar organización o proyecto"
-            [toggleable]="true"
-            [collapsed]="true"
-            class="subject-panel"
+          </div>
+          @if (dashboard(); as data) {
+            <div class="evaluation-summary">
+              <span>
+                Cumplimiento general
+                <strong>{{
+                  data.overall.percentage === null
+                    ? '—'
+                    : (data.overall.percentage | number: '1.0-2') + ' %'
+                }}</strong>
+              </span>
+              <p-tag severity="info" [value]="status(data.overall.status, true)" />
+              <span
+                >{{ history().length }}
+                {{ history().length === 1 ? 'evaluación' : 'evaluaciones' }}</span
+              >
+            </div>
+          }
+          @if (compared().length === 2) {
+            <p class="evaluation-summary" role="status">
+              Comparación: {{ compared()[0].compliance_percentage ?? '—' }} % →
+              {{ compared()[1].compliance_percentage ?? '—' }} %
+            </p>
+          }
+          <p-table
+            [value]="history()"
+            [loading]="busy() && !!subjectId"
+            [scrollable]="true"
+            [tableStyle]="{ minWidth: '42rem' }"
+            size="small"
+            stripedRows
           >
-            <form class="fields" (ngSubmit)="addSubject()">
+            <ng-template #header>
+              <tr>
+                <th scope="col">Norma</th>
+                <th scope="col">Fecha de evaluación</th>
+                <th scope="col">Cumplimiento</th>
+                <th scope="col">Estado</th>
+                <th scope="col">Acciones</th>
+              </tr>
+            </ng-template>
+            <ng-template #body let-item>
+              <tr>
+                <td>
+                  <span class="catalog-code">{{ item.header_snapshot['standard_code'] }}</span>
+                  <div>{{ item.header_snapshot['standard_title'] }}</div>
+                </td>
+                <td>{{ item.assessed_at | date: 'shortDate' }}</td>
+                <td>
+                  {{
+                    item.compliance_percentage === null
+                      ? '—'
+                      : (item.compliance_percentage | number: '1.0-2') + ' %'
+                  }}
+                </td>
+                <td>
+                  <p-tag
+                    [severity]="item.closed_at ? 'secondary' : 'info'"
+                    [value]="
+                      item.closed_at
+                        ? 'Cerrada'
+                        : status(item.implementation_status, item.evidence_complete)
+                    "
+                  />
+                </td>
+                <td>
+                  <div class="actions">
+                    <a
+                      pButton
+                      text
+                      [routerLink]="['/evaluaciones', item.id]"
+                      [attr.aria-label]="
+                        (item.closed_at ? 'Ver' : 'Continuar') +
+                        ' ' +
+                        item.header_snapshot['standard_code']
+                      "
+                    >
+                      {{ item.closed_at ? 'Ver' : 'Continuar' }}
+                    </a>
+                    <button
+                      pButton
+                      text
+                      severity="secondary"
+                      type="button"
+                      [attr.aria-pressed]="isCompared(item.id)"
+                      (click)="compare(item)"
+                    >
+                      <span pButtonIcon class="pi pi-chart-bar" aria-hidden="true"></span>
+                      <span pButtonLabel>Comparar</span>
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </ng-template>
+            <ng-template #emptymessage>
+              <tr>
+                <td colspan="5">
+                  {{
+                    subjectId
+                      ? 'Esta organización aún no tiene evaluaciones.'
+                      : 'Selecciona o registra una organización para ver sus evaluaciones.'
+                  }}
+                </td>
+              </tr>
+            </ng-template>
+          </p-table>
+          <p-dialog
+            header="Registrar organización o proyecto"
+            [visible]="evaluationDialog === 'subject'"
+            (visibleChange)="!$event && closeEvaluationDialog()"
+            [modal]="true"
+            [draggable]="false"
+            [resizable]="false"
+            [style]="{ width: '29rem', maxWidth: 'calc(100vw - 2rem)' }"
+            closeAriaLabel="Cerrar"
+          >
+            @if (error(); as message) {
+              <p-message severity="error">{{ message }}</p-message>
+            }
+            <form class="stack" (ngSubmit)="addSubject()">
               <label
                 >Nombre <input pInputText name="name" [(ngModel)]="newSubject.name" required
               /></label>
@@ -313,374 +451,406 @@
               /></label>
               <button pButton severity="secondary" [disabled]="busy()">Registrar</button>
             </form>
-          </p-panel>
-        </p-panel>
-        @if (dashboard(); as data) {
-          <p-panel class="panel">
-            <h2>Tablero</h2>
-            <p>
-              Cumplimiento general:
-              {{
-                data.overall.percentage === null
-                  ? '—'
-                  : (data.overall.percentage | number: '1.0-2') + ' %'
-              }}
-            </p>
-            <div class="dashboard-cards">
-              @for (item of data.assessments; track item.id) {
-                <p-card [header]="item.header_snapshot['standard_code']">
-                  <p-tag
-                    severity="info"
-                    [value]="status(item.implementation_status, item.evidence_complete)"
-                  />
-                  @if (item.compliance_percentage !== null) {
-                    <p>{{ item.compliance_percentage | number: '1.0-2' }} %</p>
-                    <p-progressbar
-                      [value]="percentNumber(item.compliance_percentage)"
-                      [showValue]="false"
-                      [attr.aria-label]="'Cumplimiento de ' + item.header_snapshot['standard_code']"
-                    />
-                  }
-                </p-card>
-              }
-            </div>
-          </p-panel>
-        }
-        @if (history().length) {
-          <p-panel class="panel">
-            <h2>Historial</h2>
-            <p-table [value]="history()" size="small" stripedRows>
-              <ng-template #header>
-                <tr>
-                  <th scope="col">Norma y fecha</th>
-                  <th scope="col">Cumplimiento</th>
-                  <th scope="col">Comparación</th>
-                </tr>
-              </ng-template>
-              <ng-template #body let-item>
-                <tr>
-                  <td>
-                    <button pButton text class="link-button" (click)="viewAssessment(item.id)">
-                      {{ item.header_snapshot['standard_code'] }} ·
-                      {{ item.assessed_at | date: 'short' }}
-                    </button>
-                  </td>
-                  <td>
-                    {{
-                      item.compliance_percentage === null
-                        ? '—'
-                        : (item.compliance_percentage | number: '1.0-2') + ' %'
-                    }}
-                  </td>
-                  <td>
-                    <button
-                      pButton
-                      severity="secondary"
-                      type="button"
-                      [attr.aria-pressed]="compared().includes(item)"
-                      (click)="compare(item)"
-                    >
-                      <span pButtonIcon class="pi pi-chart-bar" aria-hidden="true"></span>
-                      <span pButtonLabel>Comparar</span>
-                    </button>
-                  </td>
-                </tr>
-              </ng-template>
-            </p-table>
-            @if (compared().length === 2) {
-              <p>
-                Comparación: {{ compared()[0].compliance_percentage ?? '—' }} % →
-                {{ compared()[1].compliance_percentage ?? '—' }} %
-              </p>
+          </p-dialog>
+          <p-dialog
+            header="Nueva evaluación"
+            [visible]="evaluationDialog === 'assessment'"
+            (visibleChange)="!$event && closeEvaluationDialog()"
+            [modal]="true"
+            [draggable]="false"
+            [resizable]="false"
+            [style]="{ width: '29rem', maxWidth: 'calc(100vw - 2rem)' }"
+            closeAriaLabel="Cerrar"
+          >
+            @if (error(); as message) {
+              <p-message severity="error">{{ message }}</p-message>
             }
-          </p-panel>
-        }
-        @if (detail(); as data) {
-          <p-panel class="panel">
-            <h2>Lista de verificación</h2>
-            <p>
-              {{ data.assessment.header_snapshot['standard_code'] }} ·
-              {{ status(data.assessment.implementation_status, data.assessment.evidence_complete) }}
-            </p>
-            <p>
-              Cumplimiento actual:
-              {{
-                data.assessment.compliance_percentage === null
-                  ? '—'
-                  : (data.assessment.compliance_percentage | number: '1.0-2') + ' %'
-              }}
-            </p>
-            <div class="fields">
+            <form class="stack" (ngSubmit)="startAssessment()">
               <div class="filter-field">
-                <span>Proceso</span>
+                <span>Norma</span>
                 <p-select
-                  ariaLabel="Filtrar por proceso"
-                  [options]="processFilters()"
-                  optionLabel="name"
-                  optionValue="id"
-                  [(ngModel)]="processId"
-                  (onChange)="applyFilter(data.assessment.id)"
-                />
-              </div>
-              <div class="filter-field">
-                <span>Respuesta</span>
-                <p-select
-                  ariaLabel="Filtrar por respuesta"
-                  [options]="responseFilters"
+                  name="standard"
+                  ariaLabel="Norma"
+                  placeholder="Seleccionar"
+                  [options]="standardOptions()"
                   optionLabel="label"
-                  optionValue="value"
-                  [(ngModel)]="filter"
-                  (onChange)="applyFilter(data.assessment.id)"
+                  optionValue="id"
+                  [(ngModel)]="standardId"
+                  appendTo="body"
+                  [fluid]="true"
                 />
               </div>
-            </div>
-            @for (row of data.responses; track row.id) {
-              <article class="checklist-item">
-                <p>{{ itemPath(row) }}</p>
-                <h3>{{ row.item_snapshot.code }} · {{ row.item_snapshot.statement }}</h3>
-                @if (row.answered_at) {
-                  <p>
-                    Responsable: {{ row.assignee_name }} · Fecha:
-                    {{ row.answered_at | date: 'short' }}
-                  </p>
-                }
-                @if (row.item_snapshot.expected_work_product) {
-                  <p>Producto esperado: {{ row.item_snapshot.expected_work_product }}</p>
-                }
-                <div
-                  class="actions"
-                  [attr.aria-label]="'Respuesta para ' + row.item_snapshot.code"
-                  role="group"
+              <button pButton severity="contrast" [disabled]="busy() || !subjectId || !standardId">
+                Crear evaluación
+              </button>
+            </form>
+          </p-dialog>
+        } @else {
+          <a pButton text routerLink="/evaluaciones">
+            <span pButtonIcon class="pi pi-arrow-left" aria-hidden="true"></span>
+            <span pButtonLabel>Volver a evaluaciones</span>
+          </a>
+          @if (activeDetail(); as data) {
+            <header class="assessment-heading">
+              <h1>{{ data.assessment.header_snapshot['standard_title'] }}</h1>
+              <div class="evaluation-summary">
+                <span
+                  >{{ data.assessment.header_snapshot['standard_code'] }} ·
+                  {{ data.assessment.header_snapshot['subject_name'] }}</span
                 >
-                  @for (option of responseOptions; track option.value) {
-                    <button
-                      pButton
-                      severity="secondary"
-                      [disabled]="busy() || !!data.assessment.closed_at"
-                      [attr.aria-pressed]="row.value === option.value"
-                      (click)="saveAnswer(data.assessment.id, row, option.value)"
-                    >
-                      {{ option.label }}
-                    </button>
+                <p-tag
+                  severity="info"
+                  [value]="
+                    status(data.assessment.implementation_status, data.assessment.evidence_complete)
+                  "
+                />
+              </div>
+              <p>
+                Cumplimiento actual:
+                {{
+                  data.assessment.compliance_percentage === null
+                    ? '—'
+                    : (data.assessment.compliance_percentage | number: '1.0-2') + ' %'
+                }}
+              </p>
+              @if (data.assessment.compliance_percentage !== null) {
+                <p-progressbar
+                  [value]="percentNumber(data.assessment.compliance_percentage)"
+                  [showValue]="false"
+                  aria-label="Cumplimiento actual"
+                />
+              }
+            </header>
+            <p-tabs [(value)]="detailTab" [scrollable]="true">
+              <p-tablist>
+                <p-tab value="checklist">Lista de verificación</p-tab>
+                <p-tab value="summary">Resumen y brechas</p-tab>
+                <p-tab value="reports">Reportes</p-tab>
+              </p-tablist>
+              <p-tabpanels>
+                <p-tabpanel value="checklist">
+                  <h2>Lista de verificación</h2>
+                  <div class="fields">
+                    <div class="filter-field">
+                      <span>Proceso</span>
+                      <p-select
+                        ariaLabel="Filtrar por proceso"
+                        [options]="processFilters()"
+                        optionLabel="name"
+                        optionValue="id"
+                        [(ngModel)]="processId"
+                        (onChange)="applyFilter(data.assessment.id)"
+                      />
+                    </div>
+                    <div class="filter-field">
+                      <span>Respuesta</span>
+                      <p-select
+                        ariaLabel="Filtrar por respuesta"
+                        [options]="responseFilters"
+                        optionLabel="label"
+                        optionValue="value"
+                        [(ngModel)]="filter"
+                        (onChange)="applyFilter(data.assessment.id)"
+                      />
+                    </div>
+                  </div>
+                  @for (row of data.responses; track row.id) {
+                    <article class="checklist-item">
+                      <p>{{ itemPath(row) }}</p>
+                      <h3>{{ row.item_snapshot.code }} · {{ row.item_snapshot.statement }}</h3>
+                      @if (row.answered_at) {
+                        <p>
+                          Responsable: {{ row.assignee_name }} · Fecha:
+                          {{ row.answered_at | date: 'short' }}
+                        </p>
+                      }
+                      @if (row.item_snapshot.expected_work_product) {
+                        <p>Producto esperado: {{ row.item_snapshot.expected_work_product }}</p>
+                      }
+                      <div
+                        class="actions"
+                        [attr.aria-label]="'Respuesta para ' + row.item_snapshot.code"
+                        role="group"
+                      >
+                        @for (option of responseOptions; track option.value) {
+                          <button
+                            pButton
+                            severity="secondary"
+                            [disabled]="busy() || !!data.assessment.closed_at"
+                            [attr.aria-pressed]="row.value === option.value"
+                            (click)="saveAnswer(data.assessment.id, row, option.value)"
+                          >
+                            {{ option.label }}
+                          </button>
+                        }
+                        @if (row.value && !data.assessment.closed_at) {
+                          <button
+                            pButton
+                            severity="secondary"
+                            [disabled]="busy()"
+                            (click)="saveAnswer(data.assessment.id, row, null)"
+                          >
+                            Quitar respuesta
+                          </button>
+                        }
+                      </div>
+                      @if (row.value === 'P' || row.value === 'NC') {
+                        <p>
+                          <strong>Brecha:</strong>
+                          {{ row.improvement_action || 'Acción de mejora pendiente' }}
+                        </p>
+                      }
+                      <p-panel
+                        header="Observaciones y evidencias"
+                        [toggleable]="true"
+                        [collapsed]="true"
+                        class="evidence-panel"
+                      >
+                        @if (row.value && !data.assessment.closed_at) {
+                          <div class="fields">
+                            <label
+                              >Observaciones <input pInputText [(ngModel)]="row.notes"
+                            /></label>
+                            <div class="filter-field">
+                              <span>Responsable</span>
+                              <p-select
+                                ariaLabel="Responsable"
+                                [options]="assignees()"
+                                optionLabel="name"
+                                optionValue="id"
+                                placeholder="Evaluador actual"
+                                [showClear]="true"
+                                [(ngModel)]="row.assignee_id"
+                              />
+                            </div>
+                            <label
+                              >Acción de mejora
+                              <input pInputText [(ngModel)]="row.improvement_action"
+                            /></label>
+                            <button
+                              pButton
+                              severity="secondary"
+                              [disabled]="busy()"
+                              (click)="saveAnswer(data.assessment.id, row)"
+                            >
+                              Guardar detalles
+                            </button>
+                          </div>
+                        }
+                        @if (!data.assessment.closed_at) {
+                          <div class="fields">
+                            <label
+                              >Enlace de evidencia
+                              <input pInputText type="url" [(ngModel)]="evidenceUrl[row.id]"
+                            /></label>
+                            <button
+                              pButton
+                              severity="secondary"
+                              [disabled]="busy() || !evidenceUrl[row.id]"
+                              (click)="addLink(data.assessment.id, row)"
+                            >
+                              <span pButtonIcon class="pi pi-link" aria-hidden="true"></span>
+                              <span pButtonLabel>Adjuntar enlace</span>
+                            </button>
+                            <p-fileupload
+                              #uploader
+                              mode="basic"
+                              chooseLabel="Adjuntar archivo"
+                              accept="application/pdf,image/png,image/jpeg,text/plain"
+                              [auto]="true"
+                              [customUpload]="true"
+                              [maxFileSize]="5242880"
+                              [disabled]="busy()"
+                              (uploadHandler)="
+                                upload(data.assessment.id, row, $event.files[0], uploader)
+                              "
+                            />
+                          </div>
+                        }
+                        <ul>
+                          @for (evidence of evidenceFor(row.id); track evidence.id) {
+                            @if (evidence.external_url) {
+                              <li>
+                                <a
+                                  [href]="evidence.external_url"
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  >{{ evidence.external_url }}</a
+                                >
+                              </li>
+                            } @else {
+                              <li>
+                                <button
+                                  pButton
+                                  severity="secondary"
+                                  class="link-button"
+                                  (click)="downloadEvidence(data.assessment.id, evidence)"
+                                >
+                                  {{ evidence.file_name }}
+                                </button>
+                              </li>
+                            }
+                          }
+                        </ul>
+                      </p-panel>
+                    </article>
+                  } @empty {
+                    <p>No hay ítems que coincidan con los filtros.</p>
                   }
-                  @if (row.value && !data.assessment.closed_at) {
+                  <div class="actions">
+                    @if (offset) {
+                      <button pButton severity="secondary" (click)="page(data.assessment.id, -1)">
+                        <span pButtonIcon class="pi pi-chevron-left" aria-hidden="true"></span>
+                        <span pButtonLabel>Página anterior</span>
+                      </button>
+                    }
+                    @if (data.more) {
+                      <button pButton severity="secondary" (click)="page(data.assessment.id, 1)">
+                        <span pButtonIcon class="pi pi-chevron-right" aria-hidden="true"></span>
+                        <span pButtonLabel>Página siguiente</span>
+                      </button>
+                    }
+                    @if (!data.assessment.closed_at) {
+                      <button
+                        pButton
+                        severity="secondary"
+                        (click)="closeAssessment(data.assessment.id)"
+                      >
+                        <span pButtonIcon class="pi pi-lock" aria-hidden="true"></span>
+                        <span pButtonLabel>Cerrar evaluación</span>
+                      </button>
+                    }
+                  </div>
+                </p-tabpanel>
+                <p-tabpanel value="summary">
+                  <h2>Resumen y brechas</h2>
+                  <button
+                    pButton
+                    type="button"
+                    severity="secondary"
+                    (click)="showGaps(data.assessment.id)"
+                  >
+                    <span pButtonIcon class="pi pi-filter" aria-hidden="true"></span>
+                    <span pButtonLabel>Ver brechas en la lista</span>
+                  </button>
+                  @if (dashboard()?.byAssessment?.[data.assessment.id]; as result) {
+                    <p-table [value]="processes()" size="small">
+                      <ng-template #header>
+                        <tr>
+                          <th scope="col">Proceso</th>
+                          <th scope="col">Cumplimiento</th>
+                        </tr>
+                      </ng-template>
+                      <ng-template #body let-process>
+                        <tr>
+                          <td>{{ process.name }}</td>
+                          <td>
+                            @let percentage = result.processes[process.id]?.percentage;
+                            {{ percentage == null ? '—' : (percentage | number: '1.0-2') + ' %' }}
+                          </td>
+                        </tr>
+                      </ng-template>
+                    </p-table>
+                  }
+                </p-tabpanel>
+                <p-tabpanel value="reports">
+                  <h2>Reportes</h2>
+                  <div class="fields">
+                    <div class="filter-field">
+                      <span>Formato</span>
+                      <p-select
+                        ariaLabel="Formato"
+                        [options]="reportFormats"
+                        [(ngModel)]="reportFormat"
+                      />
+                    </div>
                     <button
                       pButton
                       severity="secondary"
                       [disabled]="busy()"
-                      (click)="saveAnswer(data.assessment.id, row, null)"
+                      (click)="downloadReport(data.assessment.id)"
                     >
-                      Quitar respuesta
+                      <span pButtonIcon class="pi pi-download" aria-hidden="true"></span>
+                      <span pButtonLabel>Descargar reporte</span>
                     </button>
-                  }
-                </div>
-                @if (row.value === 'P' || row.value === 'NC') {
-                  <p>
-                    <strong>Brecha:</strong>
-                    {{ row.improvement_action || 'Acción de mejora pendiente' }}
-                  </p>
-                }
-                <p-panel
-                  header="Observaciones y evidencias"
-                  [toggleable]="true"
-                  [collapsed]="true"
-                  class="evidence-panel"
-                >
-                  @if (row.value && !data.assessment.closed_at) {
+                    <button
+                      pButton
+                      severity="secondary"
+                      [disabled]="busy()"
+                      (click)="loadRecipients()"
+                    >
+                      <span pButtonIcon class="pi pi-users" aria-hidden="true"></span>
+                      <span pButtonLabel>Elegir destinatarios</span>
+                    </button>
+                  </div>
+                  @if (users().length) {
                     <div class="fields">
-                      <label>Observaciones <input pInputText [(ngModel)]="row.notes" /></label>
                       <div class="filter-field">
-                        <span>Responsable</span>
-                        <p-select
-                          ariaLabel="Responsable"
-                          [options]="assignees()"
-                          optionLabel="name"
+                        <span>Destinatarios</span>
+                        <p-multiselect
+                          ariaLabel="Destinatarios"
+                          [options]="recipientOptions()"
+                          optionLabel="label"
                           optionValue="id"
-                          placeholder="Evaluador actual"
-                          [showClear]="true"
-                          [(ngModel)]="row.assignee_id"
+                          placeholder="Elegir destinatarios"
+                          [showToggleAll]="false"
+                          display="chip"
+                          [(ngModel)]="recipients"
                         />
                       </div>
-                      <label
-                        >Acción de mejora <input pInputText [(ngModel)]="row.improvement_action"
-                      /></label>
                       <button
                         pButton
                         severity="secondary"
-                        [disabled]="busy()"
-                        (click)="saveAnswer(data.assessment.id, row)"
+                        [disabled]="busy() || !recipients.length"
+                        (click)="sendReport(data.assessment.id)"
                       >
-                        Guardar detalles
+                        <span pButtonIcon class="pi pi-send" aria-hidden="true"></span>
+                        <span pButtonLabel>Enviar reporte</span>
                       </button>
                     </div>
                   }
-                  @if (!data.assessment.closed_at) {
-                    <div class="fields">
-                      <label
-                        >Enlace de evidencia
-                        <input pInputText type="url" [(ngModel)]="evidenceUrl[row.id]"
-                      /></label>
-                      <button
-                        pButton
-                        severity="secondary"
-                        [disabled]="busy() || !evidenceUrl[row.id]"
-                        (click)="addLink(data.assessment.id, row)"
+                  @if (deliveries().length) {
+                    <p-table [value]="deliveries()" size="small" stripedRows>
+                      <ng-template #header
+                        ><tr>
+                          <th scope="col">Destinatario</th>
+                          <th scope="col">Estado</th>
+                        </tr></ng-template
                       >
-                        <span pButtonIcon class="pi pi-link" aria-hidden="true"></span>
-                        <span pButtonLabel>Adjuntar enlace</span>
-                      </button>
-                      <p-fileupload
-                        #uploader
-                        mode="basic"
-                        chooseLabel="Adjuntar archivo"
-                        accept="application/pdf,image/png,image/jpeg,text/plain"
-                        [auto]="true"
-                        [customUpload]="true"
-                        [maxFileSize]="5242880"
-                        [disabled]="busy()"
-                        (uploadHandler)="upload(data.assessment.id, row, $event.files[0], uploader)"
-                      />
-                    </div>
+                      <ng-template #body let-entry>
+                        <tr>
+                          <td>{{ entry.recipient_email }}</td>
+                          <td>
+                            <p-tag
+                              [severity]="
+                                entry.status === 'sent'
+                                  ? 'success'
+                                  : entry.status === 'failed'
+                                    ? 'danger'
+                                    : 'warn'
+                              "
+                              [value]="deliveryLabels[entry.status]"
+                            />
+                            {{ entry.details }}
+                          </td>
+                        </tr>
+                      </ng-template>
+                    </p-table>
+                    <button
+                      pButton
+                      severity="secondary"
+                      [disabled]="busy()"
+                      (click)="retry(data.assessment.id)"
+                    >
+                      Reintentar fallos confirmados
+                    </button>
                   }
-                  <ul>
-                    @for (evidence of evidenceFor(row.id); track evidence.id) {
-                      @if (evidence.external_url) {
-                        <li>
-                          <a
-                            [href]="evidence.external_url"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            >{{ evidence.external_url }}</a
-                          >
-                        </li>
-                      } @else {
-                        <li>
-                          <button
-                            pButton
-                            severity="secondary"
-                            class="link-button"
-                            (click)="downloadEvidence(data.assessment.id, evidence)"
-                          >
-                            {{ evidence.file_name }}
-                          </button>
-                        </li>
-                      }
-                    }
-                  </ul>
-                </p-panel>
-              </article>
-            } @empty {
-              <p>No hay ítems que coincidan con los filtros.</p>
-            }
-            <div class="actions">
-              @if (offset) {
-                <button pButton severity="secondary" (click)="page(data.assessment.id, -1)">
-                  <span pButtonIcon class="pi pi-chevron-left" aria-hidden="true"></span>
-                  <span pButtonLabel>Página anterior</span>
-                </button>
-              }
-              @if (data.more) {
-                <button pButton severity="secondary" (click)="page(data.assessment.id, 1)">
-                  <span pButtonIcon class="pi pi-chevron-right" aria-hidden="true"></span>
-                  <span pButtonLabel>Página siguiente</span>
-                </button>
-              }
-              @if (!data.assessment.closed_at) {
-                <button pButton severity="secondary" (click)="closeAssessment(data.assessment.id)">
-                  <span pButtonIcon class="pi pi-lock" aria-hidden="true"></span>
-                  <span pButtonLabel>Cerrar evaluación</span>
-                </button>
-              }
-            </div>
-          </p-panel>
-          <p-panel class="panel">
-            <h2>Reportes</h2>
-            <div class="fields">
-              <div class="filter-field">
-                <span>Formato</span>
-                <p-select
-                  ariaLabel="Formato"
-                  [options]="reportFormats"
-                  [(ngModel)]="reportFormat"
-                />
-              </div>
-              <button
-                pButton
-                severity="secondary"
-                [disabled]="busy()"
-                (click)="downloadReport(data.assessment.id)"
-              >
-                <span pButtonIcon class="pi pi-download" aria-hidden="true"></span>
-                <span pButtonLabel>Descargar reporte</span>
-              </button>
-              <button pButton severity="secondary" [disabled]="busy()" (click)="loadRecipients()">
-                <span pButtonIcon class="pi pi-users" aria-hidden="true"></span>
-                <span pButtonLabel>Elegir destinatarios</span>
-              </button>
-            </div>
-            @if (users().length) {
-              <div class="fields">
-                <div class="filter-field">
-                  <span>Destinatarios</span>
-                  <p-multiselect
-                    ariaLabel="Destinatarios"
-                    [options]="recipientOptions()"
-                    optionLabel="label"
-                    optionValue="id"
-                    placeholder="Elegir destinatarios"
-                    [showToggleAll]="false"
-                    display="chip"
-                    [(ngModel)]="recipients"
-                  />
-                </div>
-                <button
-                  pButton
-                  severity="secondary"
-                  [disabled]="busy() || !recipients.length"
-                  (click)="sendReport(data.assessment.id)"
-                >
-                  <span pButtonIcon class="pi pi-send" aria-hidden="true"></span>
-                  <span pButtonLabel>Enviar reporte</span>
-                </button>
-              </div>
-            }
-            @if (deliveries().length) {
-              <p-table [value]="deliveries()" size="small" stripedRows>
-                <ng-template #header
-                  ><tr>
-                    <th scope="col">Destinatario</th>
-                    <th scope="col">Estado</th>
-                  </tr></ng-template
-                >
-                <ng-template #body let-entry>
-                  <tr>
-                    <td>{{ entry.recipient_email }}</td>
-                    <td>
-                      <p-tag
-                        [severity]="
-                          entry.status === 'sent'
-                            ? 'success'
-                            : entry.status === 'failed'
-                              ? 'danger'
-                              : 'warn'
-                        "
-                        [value]="deliveryLabels[entry.status]"
-                      />
-                      {{ entry.details }}
-                    </td>
-                  </tr>
-                </ng-template>
-              </p-table>
-              <button
-                pButton
-                severity="secondary"
-                [disabled]="busy()"
-                (click)="retry(data.assessment.id)"
-              >
-                Reintentar fallos confirmados
-              </button>
-            }
-          </p-panel>
+                </p-tabpanel>
+              </p-tabpanels>
+            </p-tabs>
+          } @else if (busy()) {
+            <p-message severity="info" role="status">Cargando evaluación…</p-message>
+          }
         }
       } @else {
         <h1>Usuarios</h1>
@@ -759,3 +929,43 @@
     }
   }
 </main>
+<button
+  pButton
+  rounded
+  severity="contrast"
+  type="button"
+  class="help-button"
+  aria-label="Ayuda"
+  aria-haspopup="dialog"
+  (click)="helpVisible.set(true)"
+>
+  <span pButtonIcon class="pi pi-question-circle" aria-hidden="true"></span>
+</button>
+<p-dialog
+  header="Grupo 5"
+  [visible]="helpVisible()"
+  (visibleChange)="helpVisible.set($event)"
+  [modal]="true"
+  [draggable]="false"
+  [resizable]="false"
+  [style]="{ width: '25rem', maxWidth: 'calc(100vw - 2rem)' }"
+  closeAriaLabel="Cerrar ayuda"
+>
+  <h2>Integrantes</h2>
+  <ul>
+    <li>García Galarza Mateo Jarén</li>
+    <li>José Leiton</li>
+    <li>Montúfar Alejandro</li>
+    <li>Leonardo Tipán</li>
+  </ul>
+  <a
+    pButton
+    text
+    href="https://github.com/Cotbert2/iso-guia-29110"
+    target="_blank"
+    rel="noopener noreferrer"
+  >
+    <span pButtonIcon class="pi pi-github" aria-hidden="true"></span>
+    <span pButtonLabel>Repositorio en GitHub</span>
+  </a>
+</p-dialog>

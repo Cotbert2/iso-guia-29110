@@ -20,6 +20,7 @@ services:
       DATABASE_URL: ${ISO_COMPOSE_DATABASE_URL:?Set ISO_COMPOSE_DATABASE_URL for the backend container}
       HOST: 0.0.0.0
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+      ISO_ADMIN_NAME: ${ISO_ADMIN_NAME:-Administración}
       ISO_ADMIN_EMAIL: ${ISO_ADMIN_EMAIL:-admin@example.test}
       ISO_ADMIN_PASSWORD: ${ISO_ADMIN_PASSWORD:-}
       ISO_SEED_DEMO: ${ISO_SEED_DEMO:-false}

@@ -25,9 +25,21 @@ export class PortalUseCases {
     return actor;
   }
 
+  hasSession(): boolean {
+    return Boolean(this.transport.token);
+  }
+
+  restoreSession(): Promise<Actor> {
+    return this.transport.get<Actor>('session');
+  }
+
+  forgetSession() {
+    this.transport.token = '';
+  }
+
   async logout() {
     await this.transport.write('DELETE', 'session');
-    this.transport.token = '';
+    this.forgetSession();
   }
 
   browse() {
