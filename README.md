@@ -1,30 +1,47 @@
-# iso-guia-29110
-Web-based platform for ISO/IEC 29110 compliance assessment, featuring a digital standards library, interactive checklists, evidence management, compliance dashboards, and automated reporting.
+# ISO-Guía 29110
 
-## Desarrollo local
+Aplicación web para consultar la familia ISO/IEC 29110, evaluar organizaciones o proyectos y generar reportes de cumplimiento. Usa Angular, NestJS, TypeORM y PostgreSQL.
 
-Requisitos: Node.js 24 y pnpm 11.12.0. Cada carpeta tiene su propio
-`pnpm-lock.yaml`. Ejecuta los siguientes bloques en terminales distintas,
-desde la raíz del repositorio.
+## Instalación local con Docker Compose
 
-### Frontend
+1. Copia `.env.example` a `.env`. Define `ISO_POSTGRES_PASSWORD`, `JWT_SECRET` (mínimo 32 bytes) y `ISO_ADMIN_PASSWORD` (mínimo 12 caracteres). Configura `ISO_COMPOSE_DATABASE_URL` con el host interno `postgres` y las mismas credenciales de PostgreSQL. Usa una contraseña apta para URL o codifica los caracteres especiales en la cadena de conexión.
+2. Establece `ISO_SEED_DEMO=true` si quieres cargar datos de ejemplo. Ejecuta:
 
-Angular 21 LTS con PrimeNG 21, el tema Aura y Tailwind CSS 4.
+   ```sh
+   docker compose up -d --build
+   docker compose exec backend node dist/infrastructure/database/seed.js
+   ```
+
+3. Abre <http://localhost:8080> o el puerto definido por `ISO_FRONTEND_PORT`. Inicia sesión con `ISO_ADMIN_EMAIL` y `ISO_ADMIN_PASSWORD`. Crea usuarios Evaluador y Consultor desde **Usuarios**.
+4. Si vas a probar los envíos en esta instalación, configura `SMTP_URL` y `SMTP_FROM` y recrea el servicio backend. Usa un servidor de pruebas para evitar envíos externos accidentales.
+
+El frontend se comunica con NestJS mediante el proxy de Nginx. PostgreSQL conserva los datos en un volumen y el puerto publicado queda limitado a la máquina local. El backend guarda las evidencias en el volumen local. Con `EVIDENCE_BUCKET` configurado, puede usar un bucket privado mediante credenciales y región de AWS suministradas al proceso.
+
+La carga de ejemplo incluye el catálogo de ediciones de la guía de la materia, las fichas, el mapa y preguntas de verificación. Las preguntas de las partes distintas del Perfil Básico son orientativas. El Perfil Básico utiliza preguntas propias asociadas a las tareas de las tablas 6–15 de la edición 2011. Los enlaces remiten a las fichas del catálogo ISO.
+
+## Desarrollo y pruebas
+
+Requisitos para desarrollo sin contenedores: Node.js 24 y pnpm 11.12.0. Desde la raíz, instala Husky y las dependencias:
 
 ```sh
-cd frontend
 pnpm install --frozen-lockfile
-pnpm start
+pnpm --dir backend install --frozen-lockfile
+pnpm --dir frontend install --frozen-lockfile
 ```
 
-Abre [localhost:4200](http://localhost:4200).
-
-### Backend
-
-NestJS 11. El endpoint inicial está en [localhost:3000](http://localhost:3000).
+Con PostgreSQL accesible desde la máquina, exporta `DATABASE_URL`, `JWT_SECRET` y las variables de la cuenta inicial. Ejecuta `pnpm --dir backend build`, `pnpm --dir backend db:migrate` y `pnpm --dir backend db:seed`. En terminales separadas inicia `pnpm --dir backend start:dev` y `pnpm --dir frontend start`. Angular sirve la interfaz en <http://localhost:4200> y el proxy local envía las llamadas de la API al puerto 3000.
 
 ```sh
-cd backend
-pnpm install --frozen-lockfile
-pnpm start:dev
+pnpm --dir backend test --runInBand
+pnpm --dir frontend test --watch=false
+pnpm --dir frontend exec playwright install chromium
+sh frontend/e2e/run-local.sh
 ```
+
+La última orden inicia una base PostgreSQL temporal y un servidor SMTP local de pruebas. Requiere `initdb`, `pg_ctl` y `openssl` en el PATH. Ejecuta pruebas de repositorio y Playwright en puertos de prueba antes de detener los procesos iniciados por el script. Puedes exportar `ISO_E2E_REPORT` con una ruta absoluta para conservar la copia PDF generada por el navegador.
+
+## Uso
+
+- **Administrador:** crea cuentas y asigna roles, y gestiona normas, apartados e ítems desde la biblioteca.
+- **Consultor:** consulta las fichas, sus fuentes, el mapa y las listas disponibles.
+- **Evaluador:** registra una organización o proyecto, abre una evaluación, responde los ítems y adjunta evidencias. Puede filtrar por proceso o respuesta, consultar el tablero y el historial, y exportar PDF o XLSX. Para enviar por correo selecciona los usuarios y consulta el estado de cada entrega.
