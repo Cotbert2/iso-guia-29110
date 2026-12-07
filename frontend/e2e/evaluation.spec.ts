@@ -245,6 +245,44 @@ test('login supports keyboard navigation and automated accessibility checks', as
   await expect(help).toBeHidden();
 });
 
+test('admin creates and edits a standard in a responsive dialog', async ({ page }) => {
+  const password = process.env['ISO_ADMIN_PASSWORD'];
+  if (!password) throw new Error('Run this suite against a seeded test database.');
+  await page.goto('/');
+  await page
+    .getByLabel('Correo electrónico')
+    .fill(process.env['ISO_ADMIN_EMAIL'] ?? 'admin@example.test');
+  await page.getByLabel('Contraseña').fill(password);
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  const open = page.getByRole('button', { name: 'Gestionar normas' });
+  await expect(page.getByLabel('Enlace oficial')).toBeHidden();
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Gestionar norma' });
+  const family = dialog.getByRole('combobox', { name: 'Familia' });
+  await family.click();
+  await page.getByRole('option', { name: 'ISO/IEC 29110' }).click();
+  await expect(family).toContainText('ISO/IEC 29110');
+  const code = 'PRUEBA-' + randomUUID().slice(0, 8);
+  await dialog.getByLabel('Código', { exact: true }).fill(code);
+  await dialog.getByLabel('Título', { exact: true }).fill('Norma de prueba');
+  await dialog.getByLabel('Edición', { exact: true }).fill('2026');
+  await dialog.getByLabel('Enlace oficial').fill('https://www.iso.org/standard/51153.html');
+  await dialog.getByRole('button', { name: 'Guardar norma' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText('Norma guardada.')).toBeVisible();
+  await expect(page.getByText('Apartados de la norma')).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open.click();
+  const title = dialog.getByLabel('Título', { exact: true });
+  await expect(title).toHaveValue('Norma de prueba');
+  expect((await dialog.boundingBox())?.width).toBeLessThan(390);
+  await title.fill('Norma de prueba actualizada');
+  await dialog.getByRole('button', { name: 'Guardar norma' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(code + ' · Norma de prueba actualizada')).toBeVisible();
+});
+
 test('mail reuses the request and retries confirmed failures without duplicating uncertain deliveries', async ({
   request,
 }) => {
