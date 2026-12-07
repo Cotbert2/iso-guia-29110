@@ -16,3 +16,8 @@ coverage/
 .idea/
 .DS_Store
 Thumbs.db
+
+.local-evidence/
+
+playwright-report/
+test-results/
