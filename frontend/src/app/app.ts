@@ -11,7 +11,17 @@ import { InputNumberModule } from 'primeng/inputnumber';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal, type OnInit } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  Injector,
+  signal,
+  viewChild,
+  type OnInit,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
@@ -20,6 +30,7 @@ import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
 import { Chip } from 'primeng/chip';
 import { Dialog } from 'primeng/dialog';
+import { Drawer } from 'primeng/drawer';
 import { InputTextModule } from 'primeng/inputtext';
 import { Select } from 'primeng/select';
 import { TagModule } from 'primeng/tag';
@@ -53,6 +64,7 @@ import { PortalApi } from './infrastructure/portal-api';
     CardModule,
     Chip,
     Dialog,
+    Drawer,
     InputTextModule,
     TagModule,
     TabsModule,
@@ -77,8 +89,11 @@ export class App implements OnInit {
   private readonly messages = inject(MessageService);
   private readonly api = inject(PortalApi);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly checklistTable = viewChild<ElementRef<HTMLElement>>('checklistTable');
   private readonly portal = new PortalUseCases(this.api);
   private busyOperations = 0;
+  private checklistRequest = 0;
   readonly restoringSession = signal(this.portal.hasSession());
   readonly helpVisible = signal(false);
   readonly actor = signal<Actor | null>(null);
@@ -89,6 +104,21 @@ export class App implements OnInit {
   readonly groups = signal<Array<{ type: string; standards: Standard[] }>>([]);
   readonly links = signal<CatalogResult['links']>([]);
   readonly standards = computed(() => this.groups().flatMap((group) => group.standards));
+  readonly catalogSearch = signal('');
+  readonly visibleCatalog = computed(() => {
+    const normalize = (value: string) =>
+      value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+    const terms = normalize(this.catalogSearch()).trim().split(/\s+/);
+    return this.groups()
+      .map(({ type, standards }) => ({
+        type,
+        standards: standards.filter(({ code, title, introduction }) => {
+          const text = normalize(`${code} ${title} ${introduction ?? ''}`);
+          return terms.every((term) => text.includes(term));
+        }),
+      }))
+      .filter((group) => group.standards.length > 0);
+  });
   readonly selected = signal<Standard | null>(null);
   readonly mapNodes = computed(() => {
     const standards = new Map(this.standards().map((standard) => [standard.id, standard]));
@@ -104,6 +134,10 @@ export class App implements OnInit {
     return [...groups.values()];
   });
   readonly checklistPreview = signal<Array<{ id: string; code: string; statement: string }>>([]);
+  readonly evidenceRowId = signal<string | null>(null);
+  readonly evidenceRow = computed(() =>
+    this.activeDetail()?.responses.find(({ id }) => id === this.evidenceRowId()),
+  );
   readonly subjects = signal<Subject[]>([]);
   readonly history = signal<Assessment[]>([]);
   readonly detail = signal<AssessmentDetail | null>(null);
@@ -198,7 +232,8 @@ export class App implements OnInit {
   offset = 0;
   reportFormat = 'PDF';
   detailTab = 'checklist';
-  evaluationDialog: 'subject' | 'assessment' | null = null;
+  readonly evaluationDialog = signal<'subject' | 'assessment' | null>(null);
+  catalogEvaluation = false;
   recipients: string[] = [];
   evidenceUrl: Record<string, string> = {};
 
@@ -267,6 +302,20 @@ export class App implements OnInit {
     await this.loadCatalog();
     if (actor.role === 'evaluator') {
       await this.loadSubjects();
+      try {
+        const remembered = localStorage.getItem(this.subjectPreferenceKey);
+        if (remembered && this.subjects().some(({ id }) => id === remembered)) {
+          this.subjectId = remembered;
+        }
+      } catch {
+        // Evaluations still work when storage is unavailable.
+      }
+      if (
+        this.subjectId &&
+        !this.router.routerState.snapshot.root.firstChild?.paramMap.has('assessmentId')
+      ) {
+        await this.loadHistory();
+      }
       this.assignees.set(await this.api.get<Actor[]>('users'));
     }
     await this.syncRoute();
@@ -277,6 +326,9 @@ export class App implements OnInit {
       const actor = await this.portal.login(this.email, this.password);
       this.password = '';
       await this.enterPortal(actor);
+      if (actor.role === 'evaluator' && this.router.url === '/biblioteca') {
+        await this.router.navigate(['/evaluaciones'], { replaceUrl: true });
+      }
     });
   }
 
@@ -291,7 +343,7 @@ export class App implements OnInit {
       this.actor.set(null);
       this.tab.set('catalog');
       this.assessmentId.set(null);
-      this.evaluationDialog = null;
+      this.evaluationDialog.set(null);
       this.groups.set([]);
       this.links.set([]);
       this.selected.set(null);
@@ -305,6 +357,8 @@ export class App implements OnInit {
       this.compared.set([]);
       this.checklistPreview.set([]);
       this.subjectId = '';
+      this.catalogSearch.set('');
+      this.evidenceRowId.set(null);
       this.standardId = '';
       this.reportId.set('');
       this.recipients = [];
@@ -348,7 +402,10 @@ export class App implements OnInit {
     const changed = this.assessmentId() !== id;
     this.tab.set(tab);
     this.assessmentId.set(id);
-    if (tab !== 'evaluations' || id) this.evaluationDialog = null;
+    if (tab !== 'evaluations' || id) {
+      this.evaluationDialog.set(null);
+      this.catalogEvaluation = false;
+    }
     if (changed) this.detail.set(null);
 
     if (tab === 'catalog') return;
@@ -366,34 +423,48 @@ export class App implements OnInit {
     return this.run(async () => {
       const subject = await this.api.write<Subject>('POST', 'subjects', this.newSubject);
       this.subjectId = subject.id;
+      this.rememberSubject();
       await this.loadSubjects();
       await this.loadHistory();
-      this.closeEvaluationDialog();
+      if (this.catalogEvaluation) this.evaluationDialog.set('assessment');
+      else this.closeEvaluationDialog();
     });
   }
 
   closeEvaluationDialog() {
-    this.evaluationDialog = null;
+    this.evaluationDialog.set(null);
+    this.catalogEvaluation = false;
     this.error.set('');
   }
 
-  useStandard(id: string) {
-    this.standardId = id;
-    return this.router.navigate(['/evaluaciones']);
+  private get subjectPreferenceKey() {
+    return `iso-guia-29110.subject.${this.actor()?.id}`;
   }
 
-  openFromCatalog(standardId: string, subjectId: string) {
+  private rememberSubject() {
+    try {
+      localStorage.setItem(this.subjectPreferenceKey, this.subjectId);
+    } catch {
+      // The chosen organization remains available for the current session.
+    }
+  }
+
+  openAssessmentFor(standardId: string) {
+    return this.history().find((entry) => entry.standard_id === standardId && !entry.closed_at);
+  }
+
+  get selectedSubjectName() {
+    return this.subjects().find(({ id }) => id === this.subjectId)?.name;
+  }
+
+  async useStandard(standardId: string) {
     this.standardId = standardId;
-    this.subjectId = subjectId;
-    return this.run(async () => {
-      await this.loadHistory();
-      const current = this.history().find(
-        (entry) => entry.standard_id === standardId && !entry.closed_at,
-      );
-      const assessment = current ?? (await this.portal.open(subjectId, standardId));
-      if (!current) await this.loadHistory();
-      await this.viewAssessment(assessment.id);
-    });
+    if (this.subjectId) {
+      return this.openEvaluation(true);
+    }
+    await this.router.navigate(['/evaluaciones']);
+    this.catalogEvaluation = true;
+    this.evaluationDialog.set(this.subjects().length ? 'assessment' : 'subject');
   }
 
   private async loadHistory() {
@@ -414,19 +485,24 @@ export class App implements OnInit {
   }
 
   changeSubject() {
+    this.rememberSubject();
     this.compared.set([]);
     this.history.set([]);
     this.dashboard.set(null);
-    return this.run(async () => {
-      if (this.assessmentId()) await this.router.navigate(['/evaluaciones']);
-      await this.loadHistory();
-    });
+    return this.run(() => this.loadHistory());
   }
 
   startAssessment() {
+    return this.openEvaluation(this.catalogEvaluation);
+  }
+
+  private openEvaluation(resume: boolean) {
     return this.run(async () => {
-      const assessment = await this.portal.open(this.subjectId, this.standardId);
-      await this.loadHistory();
+      const current = resume ? this.openAssessmentFor(this.standardId) : undefined;
+      const assessment = current ?? (await this.portal.open(this.subjectId, this.standardId));
+      this.rememberSubject();
+      if (!current) await this.loadHistory();
+      this.closeEvaluationDialog();
       await this.viewAssessment(assessment.id);
     });
   }
@@ -435,6 +511,7 @@ export class App implements OnInit {
     this.detailTab = 'checklist';
     this.processId = '';
     this.filter = '';
+    this.evidenceRowId.set(null);
     this.offset = 0;
     this.reportId.set('');
     this.deliveries.set([]);
@@ -442,10 +519,12 @@ export class App implements OnInit {
     const assessment = this.activeDetail()?.assessment;
     if (!assessment || assessment.id !== id) return;
     this.standardId = assessment.standard_id;
-    if (this.subjectId !== assessment.subject_id) {
+    const subjectChanged = this.subjectId !== assessment.subject_id;
+    if (subjectChanged) {
       this.subjectId = assessment.subject_id;
-      await this.loadHistory();
+      this.rememberSubject();
     }
+    if (subjectChanged || !this.dashboard()) await this.loadHistory();
   }
 
   viewAssessment(id: string) {
@@ -453,17 +532,50 @@ export class App implements OnInit {
   }
 
   private async loadDetail(id: string) {
+    const request = ++this.checklistRequest;
     const detail = await this.portal.checklist(id, {
       offset: this.offset,
       processId: this.processId,
       filter: this.filter,
     });
-    if (this.assessmentId() === id) this.detail.set(detail);
+    if (this.assessmentId() === id && request === this.checklistRequest) this.detail.set(detail);
   }
 
   applyFilter(id: string) {
     this.offset = 0;
     return this.run(() => this.loadDetail(id));
+  }
+
+  clearFilters(id: string) {
+    this.processId = '';
+    this.filter = '';
+    return this.applyFilter(id);
+  }
+
+  get activeProcessLabel() {
+    return this.processFilters().find(({ id }) => id === this.processId)?.name ?? '';
+  }
+
+  get activeResponseLabel() {
+    return this.responseFilters.find(({ value }) => value === this.filter)?.label ?? '';
+  }
+
+  responseLabel(value: string | null) {
+    return this.responseOptions.find((option) => option.value === value)?.label ?? 'Pendiente';
+  }
+
+  async goToFirstPending(id: string) {
+    this.processId = '';
+    this.filter = 'pending';
+    await this.applyFilter(id);
+    afterNextRender(
+      () => {
+        this.checklistTable()
+          ?.nativeElement.querySelector<HTMLButtonElement>('tbody button')
+          ?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   showGaps(id: string) {

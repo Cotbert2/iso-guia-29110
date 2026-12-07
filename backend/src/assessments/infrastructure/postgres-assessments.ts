@@ -146,12 +146,22 @@ export class PostgresAssessments implements AssessmentStore {
   detail(actor: Actor, id: string, filter: ChecklistFilter) {
     return this.database.transaction(async (manager) => {
       const assessment = await this.authorized(manager, actor, id);
+      const matching = `($2::uuid IS NULL OR process_id = $2)
+        AND ($3::text IS NULL OR ($3 = 'pending' AND value IS NULL) OR ($3 = 'gap' AND value IN ('P', 'NC')) OR value = $3)`;
+      const parameters = [id, filter.processId ?? null, filter.value ?? null];
+      const [progress] = await manager.query<
+        { total: number; answered: number; matching: number }[]
+      >(
+        `SELECT count(*)::int AS total, count(value)::int AS answered,
+         (count(*) FILTER (WHERE ${matching}))::int AS matching
+         FROM responses WHERE assessment_id = $1 AND deleted_at IS NULL`,
+        parameters,
+      );
       const responses = await manager.query<ResponseRow[]>(
         `SELECT * FROM responses WHERE assessment_id = $1 AND deleted_at IS NULL
-         AND ($2::uuid IS NULL OR process_id = $2)
-         AND ($3::text IS NULL OR ($3 = 'pending' AND value IS NULL) OR ($3 = 'gap' AND value IN ('P', 'NC')) OR value = $3)
+         AND ${matching}
          ORDER BY position, id LIMIT 51 OFFSET $4`,
-        [id, filter.processId ?? null, filter.value ?? null, filter.offset],
+        [...parameters, filter.offset],
       );
       const page = responses.slice(0, 50);
       const evidence = await this.evidenceFor(
@@ -168,6 +178,7 @@ export class PostgresAssessments implements AssessmentStore {
         responses: page,
         evidence,
         processes,
+        progress,
         more: responses.length > 50,
       };
     }, true);

@@ -44,7 +44,7 @@ La última orden inicia una base PostgreSQL temporal y un servidor SMTP local de
 
 - **Administrador:** crea cuentas y asigna roles, y gestiona normas, apartados e ítems desde la biblioteca.
 - **Consultor:** consulta las fichas, sus fuentes, el mapa y las listas disponibles.
-- **Evaluador:** registra una organización o proyecto, abre una evaluación, responde los ítems y adjunta evidencias. Puede filtrar por proceso o respuesta, consultar el tablero y el historial, y exportar PDF o XLSX. Para enviar por correo selecciona los usuarios y consulta el estado de cada entrega.
+- **Evaluador:** entra a Evaluaciones y recupera su última organización en ese navegador. También puede buscar una norma en Biblioteca y abrir o continuar su evaluación desde la ficha. La lista muestra las respuestas registradas, permite ir al primer pendiente y reúne las notas, el responsable y las evidencias en el panel lateral de cada ítem. Desde el detalle puede consultar las brechas, exportar PDF o XLSX y revisar el estado del envío por correo.
 
 ## Infraestructura y CI/CD
 

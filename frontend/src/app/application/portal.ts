@@ -54,6 +54,7 @@ export type AssessmentDetail = {
   responses: AnswerRow[];
   evidence: Evidence[];
   more: boolean;
+  progress: { total: number; answered: number; matching: number };
   processes: Array<{ process_id: string; path: Array<{ id: string; name: string }> }>;
 };
 export type Compliance = { percentage: number | null; status: string | null };
