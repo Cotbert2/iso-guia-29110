@@ -256,10 +256,17 @@ test('admin creates and edits a standard in a responsive dialog', async ({ page 
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   const open = page.getByRole('button', { name: 'Gestionar normas' });
   await expect(page.getByLabel('Enlace oficial')).toBeHidden();
+  await page.getByRole('button', { name: 'Crear familia', exact: true }).click();
+  const familyDialog = page.getByRole('dialog', { name: 'Crear familia' });
+  const familyName = 'Familia de prueba ' + randomUUID().slice(0, 8);
+  await familyDialog.getByLabel('Nombre de la familia').fill(familyName);
+  await familyDialog.getByRole('button', { name: 'Crear familia' }).click();
+  await expect(familyDialog).toBeHidden();
   await open.click();
   const dialog = page.getByRole('dialog', { name: 'Gestionar norma' });
   const family = dialog.getByRole('combobox', { name: 'Familia' });
   await family.click();
+  await expect(page.getByRole('option', { name: familyName })).toBeVisible();
   await page.getByRole('option', { name: 'ISO/IEC 29110' }).click();
   await expect(family).toContainText('ISO/IEC 29110');
   const code = 'PRUEBA-' + randomUUID().slice(0, 8);
@@ -281,6 +288,37 @@ test('admin creates and edits a standard in a responsive dialog', async ({ page 
   await dialog.getByRole('button', { name: 'Guardar norma' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText(code + ' · Norma de prueba actualizada')).toBeVisible();
+});
+
+test('admin adds a user from a dialog', async ({ page }) => {
+  const password = process.env['ISO_ADMIN_PASSWORD'];
+  if (!password) throw new Error('Run this suite against a seeded test database.');
+  await page.goto('/');
+  await page
+    .getByLabel('Correo electrónico')
+    .fill(process.env['ISO_ADMIN_EMAIL'] ?? 'admin@example.test');
+  await page.getByLabel('Contraseña').fill(password);
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  await page.getByRole('link', { name: 'Usuarios', exact: true }).click();
+  const open = page.getByRole('button', { name: 'Agregar usuario' });
+  const dialog = page.getByRole('dialog', { name: 'Agregar usuario' });
+  await expect(dialog).toBeHidden();
+  await open.click();
+  await dialog.getByLabel('Nombre').fill('Borrador');
+  await dialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open.click();
+  await expect(dialog.getByLabel('Nombre')).toHaveValue('');
+  expect((await dialog.boundingBox())?.width).toBeLessThan(390);
+  const email = `${randomUUID()}@example.test`;
+  await dialog.getByLabel('Nombre').fill('Usuario de pruebas');
+  await dialog.getByLabel('Correo').fill(email);
+  await dialog.getByLabel('Contraseña').fill(randomUUID());
+  await dialog.getByRole('button', { name: 'Agregar', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('row').filter({ hasText: email })).toContainText('Consultor');
 });
 
 test('mail reuses the request and retries confirmed failures without duplicating uncertain deliveries', async ({
