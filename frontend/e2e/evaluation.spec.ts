@@ -153,3 +153,94 @@ test('login supports keyboard navigation and automated accessibility checks', as
     .analyze();
   expect(result.violations).toEqual([]);
 });
+
+test('mail reuses the request and retries confirmed failures without duplicating uncertain deliveries', async ({
+  request,
+}) => {
+  const adminPassword = process.env['ISO_ADMIN_PASSWORD'];
+  if (!adminPassword) throw new Error('Run this suite against a seeded test database.');
+  const login = async (email: string, password: string) => {
+    const response = await request.post('/api/session', { data: { email, password } });
+    expect(response.status()).toBe(200);
+    return (await response.json()).token as string;
+  };
+  const admin = await login(process.env['ISO_ADMIN_EMAIL'] ?? 'admin@example.test', adminPassword);
+  const password = randomUUID();
+  const email = `send-${randomUUID()}@example.test`;
+  const addresses = [
+    email,
+    `retry-${randomUUID()}@example.test`,
+    `uncertain-${randomUUID()}@example.test`,
+  ];
+  const recipients = [];
+  for (const address of addresses) {
+    const response = await request.post('/api/users', {
+      headers: { Authorization: `Bearer ${admin}` },
+      data: {
+        name: 'Cuenta de prueba',
+        email: address,
+        password,
+        role: address === email ? 'evaluator' : 'consultant',
+      },
+    });
+    expect(response.status()).toBe(201);
+    recipients.push(await response.json());
+  }
+
+  const token = await login(email, password);
+  const headers = { Authorization: `Bearer ${token}` };
+  const catalog = await (await request.get('/api/catalog', { headers })).json();
+  const standardId = catalog.groups.guide.find(
+    (entry: { code: string }) => entry.code === '29110-5-1-2',
+  ).id;
+  const subject = await request.post('/api/subjects', {
+    headers,
+    data: {
+      name: 'Prueba de entregas',
+      type: 'project',
+      teamSize: 4,
+      targetProfile: 'Básico',
+    },
+  });
+  expect(subject.status()).toBe(201);
+  const opened = await request.post(`/api/subjects/${(await subject.json()).id}/assessments`, {
+    headers,
+    data: { standardId },
+  });
+  expect(opened.status()).toBe(201);
+  const base = `/api/assessments/${(await opened.json()).id}/reports`;
+  const data = {
+    format: 'PDF',
+    requestKey: randomUUID(),
+    recipients: [...recipients.map(({ id }) => id), recipients[0].id],
+  };
+  const create = await request.post(`${base}/send`, { headers, data });
+  expect(create.status()).toBe(201);
+  const { reportId, deliveries } = await create.json();
+  expect(deliveries).toHaveLength(3);
+  const replay = await request.post(`${base}/send`, { headers, data });
+  expect((await replay.json()).reportId).toBe(reportId);
+  const dispatch = `${base}/${reportId}/deliveries`;
+  const attempt = await request.post(dispatch, { headers, data: {} });
+  expect(attempt.status()).toBe(201);
+  const first = await attempt.json();
+  const results = (
+    rows: Array<{ recipient_email: string; status: string; attempt_count: number }>,
+  ) =>
+    addresses.map((address) => {
+      const row = rows.find((entry) => entry.recipient_email === address);
+      return [row?.status, row?.attempt_count];
+    });
+  expect(results(first)).toEqual([
+    ['sent', 1],
+    ['failed', 1],
+    ['indeterminate', 1],
+  ]);
+  const retry = await request.post(dispatch, { headers, data: { retry: true } });
+  expect(retry.status()).toBe(201);
+  expect(results(await retry.json())).toEqual([
+    ['sent', 1],
+    ['sent', 2],
+    ['indeterminate', 1],
+  ]);
+});

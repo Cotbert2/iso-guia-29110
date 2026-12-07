@@ -1,6 +1,8 @@
 const { createServer } = require('node:net');
 const { appendFileSync } = require('node:fs');
 
+const rejectedOnce = new Set();
+
 const server = createServer((socket) => {
   let buffer = '';
   let recipient = '';
@@ -20,15 +22,22 @@ const server = createServer((socket) => {
             JSON.stringify({ recipient, message: message.join('\r\n') }) + '\n',
           );
           message = null;
-          socket.write('250 message accepted\r\n');
+          if (recipient.startsWith('<uncertain-')) socket.destroy();
+          else socket.write('250 message accepted\r\n');
         } else message.push(line);
       } else if (/^(EHLO|HELO) /i.test(line)) socket.write('250 localhost\r\n');
       else if (/^MAIL FROM:/i.test(line)) {
         recipient = '';
         socket.write('250 sender accepted\r\n');
       } else if (/^RCPT TO:/i.test(line) && !recipient) {
-        recipient = line.slice(8).trim();
-        socket.write('250 recipient accepted\r\n');
+        const address = line.slice(8).trim();
+        if (address.startsWith('<retry-') && !rejectedOnce.has(address)) {
+          rejectedOnce.add(address);
+          socket.write('450 mailbox temporarily unavailable\r\n');
+        } else {
+          recipient = address;
+          socket.write('250 recipient accepted\r\n');
+        }
       } else if (line === 'DATA' && recipient) {
         message = [];
         socket.write('354 end with a period\r\n');
