@@ -29,3 +29,6 @@ test-results/
 *.tfplan
 *.tfvars
 *.tfvars.json
+
+# Terraform plan output (binary)
+infra/tfplan
