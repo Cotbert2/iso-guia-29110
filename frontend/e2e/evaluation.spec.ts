@@ -85,6 +85,10 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   await standardButton.click();
   const sheet = page.getByRole('dialog', { name: 'Guía del Perfil Básico' });
   await expect(sheet).toBeVisible();
+  // RF-04: the sheet links to the official document in a new tab.
+  const official = sheet.getByRole('link', { name: 'Consultar documento oficial' });
+  await expect(official).toHaveAttribute('href', /^https:\/\/www\.iso\.org\//);
+  await expect(official).toHaveAttribute('target', '_blank');
   const sheetMs = Math.round(performance.now() - sheetStart);
   expect(await cardPositions()).toEqual(initialPositions);
   await page.keyboard.press('Escape');
@@ -143,6 +147,13 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   await expect(item).toBeVisible();
   // SC-01: filtering must not change the compliance percentage.
   await expect(compliance).toHaveText(complianceBeforeFilters!);
+  await page.getByRole('button', { name: 'Limpiar filtros' }).click();
+  await expect(checklistRows).toHaveCount(50);
+  // RF-12: the gaps filter lists the partially compliant item.
+  await responseFilter.click();
+  await page.getByRole('option', { name: 'Brechas', exact: true }).click();
+  await expect(checklistRows).toHaveCount(1);
+  await expect(item).toBeVisible();
   await page.getByRole('button', { name: 'Limpiar filtros' }).click();
   await expect(checklistRows).toHaveCount(50);
   await expect(compliance).toHaveText(complianceBeforeFilters!);

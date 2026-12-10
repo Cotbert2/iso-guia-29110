@@ -123,4 +123,55 @@ describeDatabase('PostgreSQL assessment repository', () => {
       }),
     ).rejects.toMatchObject({ status: 409 });
   });
+
+  it('stores the observation, the responsible user and the answer date per item (RF-08)', async () => {
+    const family = randomUUID();
+    const standard = randomUUID();
+    const section = randomUUID();
+    const subject = randomUUID();
+    await database.query(
+      'INSERT INTO standard_families (id, name) VALUES ($1, $2)',
+      [family, family],
+    );
+    await database.query(
+      "INSERT INTO standards (id, family_id, code, title, edition, type, official_url, access_type) VALUES ($1, $2, 'rf08', 'Prueba', '1', 'guide', 'https://example.test', 'free')",
+      [standard, family],
+    );
+    await database.query(
+      "INSERT INTO sections (id, standard_id, type, code, name) VALUES ($1, $2, 'process', 'GP', 'Gestión')",
+      [section, standard],
+    );
+    await database.query(
+      "INSERT INTO assessment_subjects (id, type, name, team_size, target_profile) VALUES ($1, 'project', 'Prueba RF-08', 3, 'Básico')",
+      [subject],
+    );
+    await database.query(
+      `INSERT INTO items (standard_id, section_id, code, statement, sort_order)
+       VALUES ($1, $2, '1', 'Enunciado', 1)`,
+      [standard, section],
+    );
+    const assessment = await assessments.open(actor, subject, standard);
+    const before = await assessments.detail(actor, assessment.id, {
+      offset: 0,
+    });
+    expect(before.responses[0].answered_at).toBeNull();
+
+    await assessments.answer(actor, assessment.id, before.responses[0].id, {
+      value: 'P',
+      notes: 'Observación del evaluador',
+      assigneeId: actor.id,
+      improvementAction: 'Completar el plan',
+    });
+
+    const after = await assessments.detail(actor, assessment.id, {
+      offset: 0,
+    });
+    expect(after.responses[0]).toMatchObject({
+      value: 'P',
+      notes: 'Observación del evaluador',
+      assignee_id: actor.id,
+      improvement_action: 'Completar el plan',
+    });
+    expect(after.responses[0].answered_at).not.toBeNull();
+  });
 });
