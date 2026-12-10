@@ -37,6 +37,9 @@ resource "aws_cloudfront_distribution" "api" {
     # state CloudFront strips Authorization by default and name this policy as one
     # of the ways to forward it.
     origin_request_policy_id = "216adef6-5c7f-47e4-b989-5492eafa07d3"
+    # Managed-SecurityHeadersPolicy: adds Strict-Transport-Security (HSTS) and the
+    # usual hardening headers to every API response.
+    response_headers_policy_id = "67f7725c-6f97-4210-82d7-5512b31e9d03"
   }
 
   restrictions {

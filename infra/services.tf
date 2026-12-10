@@ -59,11 +59,22 @@ resource "aws_amplify_app" "frontend" {
   enable_branch_auto_build    = false
   enable_auto_branch_creation = false
 
+  # Single-page application fallback. Amplify only treats the source as a regular
+  # expression when it is wrapped in </ ... />; without the delimiters deep links
+  # such as /evaluaciones answer 301 and then 404.
   custom_rule {
-    source = "/^[^.]+$|\\.(?!(css|gif|ico|jpg|jpeg|js|png|svg|txt|woff|woff2|ttf|eot|map|json|webp)$)([^.]+$)/"
+    source = "</^[^.]+$|\\.(?!(css|gif|ico|jpg|jpeg|js|png|txt|svg|woff|woff2|ttf|map|json|webp)$)([^.]+$)/>"
     target = "/index.html"
     status = "200"
   }
+
+  custom_headers = <<-EOT
+    customHeaders:
+      - pattern: '**'
+        headers:
+          - key: Strict-Transport-Security
+            value: max-age=31536000; includeSubDomains
+  EOT
 }
 
 resource "aws_amplify_branch" "frontend" {
