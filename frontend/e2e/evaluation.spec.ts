@@ -122,7 +122,9 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   console.log(`Local Chromium timings: sheet ${sheetMs} ms; checklist ${checklistMs} ms`);
   await partial.click();
   await expect(page.locator('p-toast').getByRole('alert')).toContainText('Respuesta guardada.');
-  await expect(page.getByText('Cumplimiento actual: 0.75 %')).toBeVisible();
+  const compliance = page.getByText(/^\s*Cumplimiento actual:/);
+  await expect(compliance).toHaveText('Cumplimiento actual: 0.75 %');
+  const complianceBeforeFilters = (await compliance.textContent())?.replace(/\s+/g, ' ').trim();
   await page.getByRole('tab', { name: 'Resumen y brechas' }).click();
   await expect(page.getByRole('img', { name: 'Cumplimiento por proceso' })).toBeVisible();
   await expect(
@@ -141,8 +143,11 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   await page.getByRole('option', { name: 'Cumple parcialmente', exact: true }).click();
   await expect(checklistRows).toHaveCount(1);
   await expect(item).toBeVisible();
+  // SC-01: filtering must not change the compliance percentage.
+  await expect(compliance).toHaveText(complianceBeforeFilters!);
   await page.getByRole('button', { name: 'Limpiar filtros' }).click();
   await expect(checklistRows).toHaveCount(50);
+  await expect(compliance).toHaveText(complianceBeforeFilters!);
 
   await item.getByRole('button', { name: 'Detalles de GP.1.1' }).click();
   const drawer = page.locator('.p-drawer');
