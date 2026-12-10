@@ -53,7 +53,9 @@ import {
 import { CatalogAdmin } from './catalog-admin';
 import { AssessmentCharts } from './assessment-charts';
 import { PortalUseCases, type CatalogResult } from './application/portal-use-cases';
+import { planTour, markTourSeen } from './application/tour';
 import { PortalApi } from './infrastructure/portal-api';
+import { runTour, type TourSession } from './infrastructure/tour-driver';
 
 @Component({
   selector: 'app-root',
@@ -99,6 +101,7 @@ export class App implements OnInit {
   private readonly checklistTable = viewChild<ElementRef<HTMLElement>>('checklistTable');
   private readonly portal = new PortalUseCases(this.api);
   private busyOperations = 0;
+  private tourSession: TourSession | null = null;
   private checklistRequest = 0;
   readonly restoringSession = signal(this.portal.hasSession());
   readonly helpVisible = signal(false);
@@ -299,6 +302,7 @@ export class App implements OnInit {
           throw error;
         }
         await this.enterPortal(actor);
+        void this.startTour();
       });
     } finally {
       this.restoringSession.set(false);
@@ -337,11 +341,51 @@ export class App implements OnInit {
       if (actor.role === 'evaluator' && this.router.url === '/biblioteca') {
         await this.router.navigate(['/evaluaciones'], { replaceUrl: true });
       }
+      void this.startTour();
     });
+  }
+
+  private get tourStorage() {
+    try {
+      return localStorage;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Shows the guided tour on the first visit of this user, or on demand when forced. */
+  async startTour(force = false) {
+    const actor = this.actor();
+    if (!actor || this.tourSession?.isActive()) return;
+    await this.whenPortalRendered();
+    if (this.actor()?.id !== actor.id) return;
+    const storage = this.tourStorage;
+    const steps = planTour({
+      storage,
+      user: actor,
+      force,
+      exists: (selector) => document.querySelector(selector) !== null,
+    });
+    if (!steps) return;
+    this.tourSession = await runTour(steps, {
+      onClosed: () => {
+        markTourSeen(storage, actor.id);
+        this.tourSession = null;
+      },
+      restoreFocusTo: () => document.querySelector<HTMLElement>('[data-tour="tour-relaunch"]'),
+    });
+  }
+
+  private async whenPortalRendered() {
+    for (let attempt = 0; attempt < 40; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      if (!this.busy() && document.querySelector('main h1')) return;
+    }
   }
 
   logout() {
     return this.run(async () => {
+      this.tourSession?.destroy();
       try {
         await this.portal.logout();
       } catch (error) {

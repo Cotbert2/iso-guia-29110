@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import 'primeicons/primeicons.css';
+@import 'driver.js/dist/driver.css';
 @plugin 'tailwindcss-primeui';
 
 :root {
@@ -378,4 +379,27 @@ button[aria-pressed='true'] {
 
 .catalog-facts dd {
   margin: 0 0 0.4rem;
+}
+
+.tour-popover .tour-skip-btn {
+  margin-inline-end: auto;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 0;
+  background: transparent;
+  color: var(--p-surface-700);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.tour-popover .driver-popover-footer button,
+.tour-popover .driver-popover-close-btn {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+}
+
+.tour-popover button:focus-visible {
+  outline: 3px solid var(--p-primary-color, #2563eb);
+  outline-offset: 2px;
 }

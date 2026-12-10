@@ -67,6 +67,33 @@ describe('App', () => {
     );
   });
 
+  it('offers the tour relaunch button and tour anchors to a signed-in consultant', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.componentInstance.actor.set({
+      id: 'qa',
+      name: 'QA',
+      email: 'qa@example.test',
+      role: 'consultant',
+    });
+    await fixture.whenStable();
+    const page = fixture.nativeElement as HTMLElement;
+    const relaunch = page.querySelector<HTMLButtonElement>('[data-tour="tour-relaunch"]');
+    expect(relaunch?.textContent).toContain('Ver recorrido');
+    expect(relaunch?.getAttribute('type')).toBe('button');
+    expect(page.querySelector('[data-tour="nav-library"]')).not.toBeNull();
+    expect(page.querySelector('[data-tour="catalog-search"]')).not.toBeNull();
+    expect(page.querySelector('[data-tour="nav-users"]')).toBeNull();
+    expect(page.querySelector('[data-tour="nav-evaluations"]')).toBeNull();
+  });
+
+  it('does not offer the tour before signing in', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    expect(
+      (fixture.nativeElement as HTMLElement).querySelector('[data-tour="tour-relaunch"]'),
+    ).toBeNull();
+  });
+
   it('should render title', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
