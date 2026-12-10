@@ -46,6 +46,19 @@ La última orden inicia una base PostgreSQL temporal y un servidor SMTP local de
 - **Consultor:** consulta las fichas, sus fuentes, el mapa y las listas disponibles.
 - **Evaluador:** entra a Evaluaciones y recupera su última organización en ese navegador. También puede buscar una norma en Biblioteca y abrir o continuar su evaluación desde la ficha. La lista muestra las respuestas registradas, permite ir al primer pendiente y reúne las notas, el responsable y las evidencias en el panel lateral de cada ítem. Desde el detalle puede consultar las brechas, exportar PDF o XLSX y revisar el estado del envío por correo.
 
+## Despliegue en producción
+
+- Frontend: <https://main.d1eu7vrt7m8a7o.amplifyapp.com>
+- API: <https://d86hfs1qvuibr.cloudfront.net>
+
+Arquitectura: el frontend Angular se publica en AWS Amplify Hosting. La API pasa por CloudFront, que entrega HTTPS y reenvía a una instancia EC2 con Caddy, NestJS y PostgreSQL. Las evidencias se guardan en un bucket S3 privado. El detalle y el procedimiento de despliegue están en [infra/README.md](infra/README.md).
+
+El docente recibió las cuentas Administrador y Evaluador por un canal privado. Las contraseñas no forman parte del repositorio.
+
+### Recorrido guiado
+
+Al iniciar sesión por primera vez, cada usuario ve un recorrido guiado según su rol. Se muestra una sola vez por usuario y navegador. Puedes repetirlo en cualquier momento con el botón **Ver recorrido** de la barra superior.
+
 ## Infraestructura y CI/CD
 
 La definición de Terraform y la configuración prevista para AWS se documentan en [infra/README.md](infra/README.md). El flujo de verificación y publicación está en [ci-cd.yml](.github/workflows/ci-cd.yml).
