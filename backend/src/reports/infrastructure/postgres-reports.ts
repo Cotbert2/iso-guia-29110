@@ -89,7 +89,7 @@ export class PostgresReports {
       const answers = await manager.query<
         Array<Omit<ReportAnswer, 'evidence'> & { id: string }>
       >(
-        'SELECT id, item_snapshot, value, improvement_action FROM responses WHERE assessment_id = $1 AND deleted_at IS NULL ORDER BY position, id',
+        'SELECT id, item_snapshot, value, notes, improvement_action FROM responses WHERE assessment_id = $1 AND deleted_at IS NULL ORDER BY position, id',
         [assessmentId],
       );
       const evidence = await this.assessments.evidenceFor(

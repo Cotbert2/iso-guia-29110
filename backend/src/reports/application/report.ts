@@ -2,6 +2,8 @@ export type ReportFormat = 'PDF' | 'XLSX';
 export type ReportAnswer = {
   item_snapshot: { code: string; statement: string };
   value: string | null;
+  /** Free-text observation; absent in snapshots stored before it was reported. */
+  notes?: string | null;
   improvement_action: string | null;
   evidence: Array<{
     description?: string;

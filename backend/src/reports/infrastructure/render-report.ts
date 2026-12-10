@@ -54,6 +54,7 @@ export async function renderReport(
     row.item_snapshot.code,
     row.item_snapshot.statement,
     row.value ? answers[row.value] : 'Pendiente',
+    row.notes ?? '',
     row.improvement_action ?? '',
     row.evidence
       .map(
@@ -74,6 +75,7 @@ export async function renderReport(
       'Código',
       'Ítem',
       'Respuesta',
+      'Observación',
       'Acción de mejora',
       'Evidencias',
     ]).font = { bold: true };
@@ -82,6 +84,7 @@ export async function renderReport(
       { width: 18 },
       { width: 55 },
       { width: 25 },
+      { width: 50 },
       { width: 40 },
       { width: 50 },
     ];
@@ -147,7 +150,9 @@ function renderPdf(data: ReportSnapshot): Promise<Buffer> {
   const gaps = data.answers.filter(
     ({ value }) => value === 'P' || value === 'NC',
   );
-  const withEvidence = data.answers.filter(
+  // Items marked as not applicable cannot be backed by evidence, so they are left out.
+  const applicable = data.answers.filter(({ value }) => value !== 'NA');
+  const withEvidence = applicable.filter(
     ({ evidence }) => evidence.length > 0,
   ).length;
   const { assessment } = data;
@@ -272,7 +277,7 @@ function renderPdf(data: ReportSnapshot): Promise<Buffer> {
     doc.y = cardY + 87;
     text(`Estado de aplicación · ${status}`, 12, accent, true);
     text(
-      `Evidencias respaldadas en ${withEvidence} de ${data.answers.length} ítems · Respaldo ${assessment.evidence_complete ? 'completo' : 'pendiente'}`,
+      `Evidencias respaldadas en ${withEvidence} de ${applicable.length} ítems aplicables · Respaldo ${assessment.evidence_complete ? 'completo' : 'pendiente'}`,
       10,
       muted,
     );
@@ -360,9 +365,12 @@ function renderPdf(data: ReportSnapshot): Promise<Buffer> {
         .filter(Boolean)
         .join(', ');
       const evidenceLine = !brief && evidence ? `Evidencias: ${evidence}` : '';
+      const observation =
+        !brief && row.notes?.trim() ? `Observación: ${row.notes.trim()}` : '';
       const height =
         measure(title, 10, true) +
         measure(value, 9) +
+        (observation ? measure(observation, 9) : 0) +
         (action ? measure(action, 9) : 0) +
         (evidenceLine ? measure(evidenceLine, 9) : 0) +
         20;
@@ -374,6 +382,7 @@ function renderPdf(data: ReportSnapshot): Promise<Buffer> {
         row.value === 'NC' ? '#9F2624' : row.value === 'P' ? '#8B4D08' : muted,
         true,
       );
+      if (observation) text(observation, 9, muted);
       if (action) text(action, 9, muted);
       if (evidenceLine) text(evidenceLine, 9, muted);
       doc.y += 5;
