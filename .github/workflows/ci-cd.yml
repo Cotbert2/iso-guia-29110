@@ -60,12 +60,17 @@ jobs:
       - name: Ejecutar integración y Playwright
         run: sh frontend/e2e/run-local.sh
 
+      # The EC2 instance is Graviton (arm64); see the docker_platform Terraform output.
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
       - name: Construir Angular y la imagen de NestJS
         run: |
           pnpm --dir frontend build
           mkdir -p release
           (cd frontend/dist/frontend/browser && zip -qr "$GITHUB_WORKSPACE/release/frontend.zip" .)
-          docker build --platform linux/amd64 --tag "iso-guia-backend:$GITHUB_SHA" backend
+          docker build --platform linux/arm64 --tag "iso-guia-backend:$GITHUB_SHA" backend
           docker save "iso-guia-backend:$GITHUB_SHA" | gzip -1 > release/backend.tar.gz
 
       - name: Guardar artefactos de publicación
@@ -91,7 +96,9 @@ jobs:
 
   deploy:
     name: Publicar en AWS
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy
+    # AWS access through OIDC is opt-in (create_github_oidc in Terraform). Without the
+    # repository variables the job is skipped instead of failing.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy && vars.EC2_INSTANCE_ID != ''
     needs: verify
     environment: production
     runs-on: ubuntu-24.04
