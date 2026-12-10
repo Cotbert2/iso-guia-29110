@@ -53,7 +53,14 @@ La última orden inicia una base PostgreSQL temporal y un servidor SMTP local de
 
 Arquitectura: el frontend Angular se publica en AWS Amplify Hosting. La API pasa por CloudFront, que entrega HTTPS y reenvía a una instancia EC2 con Caddy, NestJS y PostgreSQL. Las evidencias se guardan en un bucket S3 privado. El detalle y el procedimiento de despliegue están en [infra/README.md](infra/README.md).
 
-El docente recibió las cuentas Administrador y Evaluador por un canal privado. Las contraseñas no forman parte del repositorio.
+Cuentas de prueba del docente en producción (<https://main.d1eu7vrt7m8a7o.amplifyapp.com>):
+
+| Rol | Correo | Contraseña |
+|---|---|---|
+| Administrador | `dlgamboa1@espe.edu.ec` | `zTfB3L8q6s4rrpAX` |
+| Evaluador | `dlgamboa1+evaluador@espe.edu.ec` | `YE442AD6jUhn9u7W` |
+
+El administrador gestiona normas y usuarios, y el evaluador registra evaluaciones. La instalación local usa la contraseña del Administrador (ver "Instalación para el docente").
 
 ### Recorrido guiado
 
@@ -65,6 +72,6 @@ La definición de Terraform y la configuración prevista para AWS se documentan 
 
 ## Instalación para el docente
 
-Con Docker Desktop en ejecución, abre `iniciar-docente.command` en macOS o ejecuta `bash iniciar-docente.command` en una terminal con Docker Compose, curl y OpenSSL. La primera vez solicita la contraseña entregada por separado. El lanzador combina `compose.yaml` y `compose.docente.yaml`, levanta PostgreSQL, backend y frontend en un proyecto independiente, carga el catálogo y crea la cuenta Administrador `dlgamboa1@espe.edu.ec`. Cuando la aplicación responde, abre el navegador en <http://localhost:58081>.
+Con Docker Desktop en ejecución, abre `iniciar-docente.command` en macOS o ejecuta `bash iniciar-docente.command` en una terminal con Docker Compose, curl y OpenSSL. La primera vez solicita una contraseña: usa la del Administrador de la tabla anterior. Con ella se crea la cuenta Administrador local con el correo `dlgamboa1@espe.edu.ec`. El lanzador combina `compose.yaml` y `compose.docente.yaml`, levanta PostgreSQL, backend y frontend en un proyecto independiente, carga el catálogo y crea la cuenta Administrador `dlgamboa1@espe.edu.ec`. Cuando la aplicación responde, abre el navegador en <http://localhost:58081>.
 
 Las siguientes ejecuciones reutilizan los datos y el archivo local `.env.docente`. Para detener los contenedores y conservar los datos, ejecuta `docker compose --env-file .env.docente -p iso-guia-29110-docente -f compose.yaml -f compose.docente.yaml down`.
