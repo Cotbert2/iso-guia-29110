@@ -19,7 +19,13 @@ export type Standard = {
   main_content?: string;
   sources?: Array<{ title: string; url: string }>;
 };
-export type Subject = { id: string; name: string; target_profile: string; team_size: number };
+export type Subject = {
+  id: string;
+  name: string;
+  target_profile: string;
+  team_size: number;
+  created_at?: string;
+};
 export type Assessment = {
   id: string;
   subject_id: string;
@@ -83,4 +89,18 @@ export function displayStatus(status: string | null, evidenceComplete: boolean):
   if (status === 'COMPLIANT' && !evidenceComplete)
     return 'Conforme por porcentaje · Evidencia pendiente';
   return labels[status] ?? status;
+}
+
+/**
+ * Chooses the organization an evaluation targets by default: the one the user used last
+ * when it is still available, otherwise the most recently created one.
+ */
+export function pickDefaultSubject(subjects: Subject[], remembered: string | null) {
+  const previous = subjects.find(({ id }) => id === remembered);
+  if (previous) return previous;
+  return subjects.reduce<Subject | undefined>(
+    (latest, subject) =>
+      !latest || (subject.created_at ?? '') > (latest.created_at ?? '') ? subject : latest,
+    undefined,
+  );
 }

@@ -309,6 +309,32 @@ button[aria-pressed='true'] {
 
 .catalog-map {
   grid-column: 1 / -1;
+  border: 1px solid var(--p-surface-200);
+  border-radius: var(--p-border-radius-md, 0.5rem);
+  background: var(--p-surface-0);
+}
+
+.catalog-map-title {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.catalog-map-body {
+  padding: 0 1rem 1rem;
+}
+
+.compliance-progress {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  height: 0.75rem;
+  accent-color: var(--p-primary-color);
+}
+
+/* The select keeps the focus ring on its host so keyboard users can see where they are. */
+.p-select:focus-within {
+  outline: 3px solid var(--p-primary-color);
+  outline-offset: 2px;
 }
 
 .catalog-group h2 {

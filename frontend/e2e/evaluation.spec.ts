@@ -61,6 +61,12 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   await signIn(page, email, password);
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Evaluaciones' })).toBeVisible();
+  const registration = page.getByRole('dialog', { name: 'Registrar organización o proyecto' });
+  const subjectName = `Equipo ${randomUUID()}`;
+  await page.getByRole('button', { name: 'Registrar organización o proyecto' }).click();
+  await registration.getByLabel('Nombre', { exact: true }).fill(subjectName);
+  await registration.getByRole('button', { name: 'Registrar', exact: true }).click();
+  await expect(registration).toBeHidden();
   await page.getByRole('link', { name: 'Biblioteca', exact: true }).click();
   const search = page.getByLabel('Buscar normas');
   await search.fill('perfil basico');
@@ -86,19 +92,11 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   expect(await cardPositions()).toEqual(initialPositions);
   await standardButton.click();
   await expect(sheet).toBeVisible();
+  // The evaluation starts on the organization registered above, which is preselected.
+  await expect(sheet.getByRole('combobox', { name: 'Organización para evaluar' })).toContainText(
+    subjectName,
+  );
   await sheet.getByRole('button', { name: 'Evaluar esta norma' }).click();
-  await expect(page).toHaveURL(/\/evaluaciones$/);
-  const registration = page.getByRole('dialog', { name: 'Registrar organización o proyecto' });
-  const creation = page.getByRole('dialog', { name: 'Nueva evaluación' });
-  await expect(registration.or(creation)).toBeVisible();
-  if (await creation.isVisible()) {
-    await creation.getByRole('button', { name: 'Registrar organización o proyecto' }).click();
-  }
-  const subjectName = `Equipo ${randomUUID()}`;
-  await registration.getByLabel('Nombre', { exact: true }).fill(subjectName);
-  await registration.getByRole('button', { name: 'Registrar', exact: true }).click();
-  await expect(registration).toBeHidden();
-  await creation.getByRole('button', { name: 'Crear evaluación' }).click();
   await expect(page).toHaveURL(/\/evaluaciones\/[^/]+$/);
   await expect(page.getByRole('combobox', { name: 'Organización o proyecto' })).toBeHidden();
   await page.getByRole('link', { name: 'Volver a evaluaciones' }).click();
@@ -459,4 +457,72 @@ test('mail reuses the request and retries confirmed failures without duplicating
     ['sent', 2],
     ['indeterminate', 1],
   ]);
+});
+
+test('RNF-01: a new evaluator saves an answer in fewer than three clicks from the standard sheet', async ({
+  page,
+  request,
+}) => {
+  const adminPassword = process.env['ISO_ADMIN_PASSWORD'];
+  if (!adminPassword) throw new Error('Run this suite against a seeded test database.');
+  const session = await request.post('/api/session', {
+    data: {
+      email: process.env['ISO_ADMIN_EMAIL'] ?? 'admin@example.test',
+      password: adminPassword,
+    },
+  });
+  const { token } = await session.json();
+  const headers = { Authorization: `Bearer ${token}` };
+  const email = `${randomUUID()}@example.test`;
+  const password = randomUUID();
+  expect(
+    (
+      await request.post('/api/users', {
+        headers,
+        data: { name: 'Evaluador de usabilidad', email, password, role: 'evaluator' },
+      })
+    ).ok(),
+  ).toBeTruthy();
+  const evaluator = await request.post('/api/session', { data: { email, password } });
+  const evaluatorToken = (await evaluator.json()).token;
+  expect(
+    (
+      await request.post('/api/subjects', {
+        headers: { Authorization: `Bearer ${evaluatorToken}` },
+        data: {
+          name: `Equipo ${randomUUID()}`,
+          teamSize: 4,
+          type: 'organization',
+          targetProfile: 'Básico',
+        },
+      })
+    ).ok(),
+  ).toBeTruthy();
+
+  await signIn(page, email, password);
+  await page.getByRole('link', { name: 'Biblioteca', exact: true }).click();
+  await page.getByRole('button', { name: /29110-5-1-2/ }).click();
+  const sheet = page.getByRole('dialog', { name: 'Guía del Perfil Básico' });
+  await expect(sheet).toBeVisible();
+  // The target organization is shown, already chosen, and can still be changed.
+  const target = sheet.getByRole('combobox', { name: 'Organización para evaluar' });
+  await expect(target).toBeVisible();
+  await expect(target).not.toContainText('Seleccionar');
+
+  await page.evaluate(() => {
+    const counter = { clicks: 0 };
+    (window as unknown as { __clicks: typeof counter }).__clicks = counter;
+    document.addEventListener('click', (event) => event.isTrusted && counter.clicks++, true);
+  });
+  await sheet.getByRole('button', { name: /^(Evaluar esta norma|Continuar evaluación)$/ }).click();
+  await page
+    .locator('.checklist-table tbody tr')
+    .first()
+    .getByRole('button', { name: 'Cumple', exact: true })
+    .click();
+  await expect(page.locator('p-toast').getByRole('alert')).toContainText('Respuesta guardada.');
+  const clicks = await page.evaluate(
+    () => (window as unknown as { __clicks: { clicks: number } }).__clicks.clicks,
+  );
+  expect(clicks).toBeLessThan(3);
 });

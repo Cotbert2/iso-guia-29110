@@ -40,6 +40,7 @@ import { TabsModule } from 'primeng/tabs';
 import { Toast } from 'primeng/toast';
 import {
   displayStatus,
+  pickDefaultSubject,
   type Actor,
   type AnswerRow,
   type Assessment,
@@ -244,6 +245,7 @@ export class App implements OnInit {
   detailTab = 'checklist';
   readonly evaluationDialog = signal<'subject' | 'assessment' | null>(null);
   readonly userEditorVisible = signal(false);
+  readonly mapOpen = signal(false);
   catalogEvaluation = false;
   recipients: string[] = [];
   evidenceUrl: Record<string, string> = {};
@@ -429,6 +431,7 @@ export class App implements OnInit {
     return this.run(async () => {
       this.selected.set(await this.portal.standard(id));
       this.checklistPreview.set([]);
+      await this.ensureSubject();
     });
   }
 
@@ -507,12 +510,28 @@ export class App implements OnInit {
     return this.history().find((entry) => entry.standard_id === standardId && !entry.closed_at);
   }
 
-  get selectedSubjectName() {
-    return this.subjects().find(({ id }) => id === this.subjectId)?.name;
+  /**
+   * Preselects the organization an evaluation started from a standard sheet will target: the
+   * one remembered for this user, otherwise the most recently created one. Nothing is chosen
+   * when the user has no organization, so the registration flow stays as it was.
+   */
+  private async ensureSubject() {
+    if (this.actor()?.role !== 'evaluator' || this.subjectId) return;
+    let remembered: string | null = null;
+    try {
+      remembered = localStorage.getItem(this.subjectPreferenceKey);
+    } catch {
+      // Falls back to the most recent organization when storage is unavailable.
+    }
+    const subject = pickDefaultSubject(this.subjects(), remembered);
+    if (!subject) return;
+    this.subjectId = subject.id;
+    await this.loadHistory();
   }
 
   async useStandard(standardId: string) {
     this.standardId = standardId;
+    await this.run(() => this.ensureSubject());
     if (this.subjectId) {
       return this.openEvaluation(true);
     }

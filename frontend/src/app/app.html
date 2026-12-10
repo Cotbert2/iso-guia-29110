@@ -64,7 +64,7 @@
     </ng-template>
   </p-toolbar>
 </header>
-<p-confirmdialog />
+<p-confirmdialog [pt]="{ host: { 'aria-label': 'Confirmación' } }" />
 <p-toast position="top-right" [style]="{ maxWidth: 'calc(100vw - 2.5rem)' }" />
 <main [class.login-page]="!actor()">
   @if (!evaluationDialog() && !userEditorVisible()) {
@@ -190,40 +190,56 @@
               </p>
             }
             @if (!catalogSearch().trim() && mapNodes().length) {
-              <p-panel
-                header="Mapa de normas relacionadas"
-                [toggleable]="true"
-                [collapsed]="true"
-                class="catalog-map"
-                data-tour="catalog-map"
-              >
-                @for (group of mapNodes(); track group.source.id) {
-                  <div class="standard-map">
-                    <button
-                      pButton
-                      severity="contrast"
-                      class="map-source"
-                      (click)="selectStandard(group.source.id)"
-                    >
-                      {{ group.source.code }}
-                    </button>
-                    <ul [attr.aria-label]="'Partes relacionadas con ' + group.source.code">
-                      @for (node of group.targets; track node.id) {
-                        <li>
-                          <button
-                            pButton
-                            severity="secondary"
-                            class="map-target"
-                            (click)="selectStandard(node.id)"
-                          >
-                            {{ node.code }}
-                          </button>
-                        </li>
-                      }
-                    </ul>
-                  </div>
-                }
-              </p-panel>
+              <section class="catalog-map" data-tour="catalog-map">
+                <h2 class="catalog-map-title">
+                  <button
+                    pButton
+                    text
+                    severity="secondary"
+                    type="button"
+                    aria-controls="catalog-map-body"
+                    [attr.aria-expanded]="mapOpen()"
+                    (click)="mapOpen.set(!mapOpen())"
+                  >
+                    <span
+                      pButtonIcon
+                      class="pi"
+                      [class.pi-chevron-down]="!mapOpen()"
+                      [class.pi-chevron-up]="mapOpen()"
+                      aria-hidden="true"
+                    ></span>
+                    <span pButtonLabel>Mapa de normas relacionadas</span>
+                  </button>
+                </h2>
+                <div id="catalog-map-body" class="catalog-map-body" [hidden]="!mapOpen()">
+                  @for (group of mapNodes(); track group.source.id) {
+                    <div class="standard-map">
+                      <button
+                        pButton
+                        severity="contrast"
+                        class="map-source"
+                        (click)="selectStandard(group.source.id)"
+                      >
+                        {{ group.source.code }}
+                      </button>
+                      <ul [attr.aria-label]="'Partes relacionadas con ' + group.source.code">
+                        @for (node of group.targets; track node.id) {
+                          <li>
+                            <button
+                              pButton
+                              severity="secondary"
+                              class="map-target"
+                              (click)="selectStandard(node.id)"
+                            >
+                              {{ node.code }}
+                            </button>
+                          </li>
+                        }
+                      </ul>
+                    </div>
+                  }
+                </div>
+              </section>
             }
           </div>
         </div>
@@ -291,8 +307,25 @@
                 }
               </ul>
             }
-            @if (actor()?.role === 'evaluator' && selectedSubjectName) {
-              <p>Organización o proyecto: {{ selectedSubjectName }}</p>
+            @if (actor()?.role === 'evaluator' && subjects().length) {
+              <div class="filter-field">
+                <span>Organización o proyecto</span>
+                <p-iconfield iconPosition="left" class="icon-form-field">
+                  <p-inputicon class="pi pi-building" aria-hidden="true" />
+                  <p-select
+                    name="sheetSubject"
+                    ariaLabel="Organización para evaluar"
+                    [options]="subjects()"
+                    optionLabel="name"
+                    optionValue="id"
+                    [(ngModel)]="subjectId"
+                    (onChange)="changeSubject()"
+                    placeholder="Seleccionar organización o proyecto"
+                    appendTo="body"
+                    [fluid]="true"
+                  />
+                </p-iconfield>
+              </div>
             }
             <div class="actions">
               <button pButton severity="secondary" type="button" (click)="preview(standard.id)">
@@ -628,11 +661,12 @@
                 }}
               </p>
               @if (data.assessment.compliance_percentage !== null) {
-                <p-progressbar
+                <progress
+                  class="compliance-progress"
+                  max="100"
                   [value]="percentNumber(data.assessment.compliance_percentage)"
-                  [showValue]="false"
                   aria-label="Cumplimiento actual"
-                />
+                ></progress>
               }
               <p>
                 {{ data.progress.answered }} de {{ data.progress.total }} respuestas registradas
