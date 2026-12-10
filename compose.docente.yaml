@@ -1,0 +1,14 @@
+services:
+  backend:
+    environment:
+      ISO_ADMIN_EMAIL: dlgamboa1@espe.edu.ec
+      ISO_ADMIN_NAME: Diego Gamboa
+      ISO_ADMIN_PASSWORD: ${ISO_DOCENTE_PASSWORD:?Ejecuta iniciar-docente.command para configurar el acceso}
+      ISO_SEED_DEMO: "true"
+    command:
+      - sh
+      - -ec
+      - |
+        node dist/infrastructure/database/migrate.js
+        node dist/infrastructure/database/seed.js
+        exec node dist/main.js

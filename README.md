@@ -49,3 +49,9 @@ La última orden inicia una base PostgreSQL temporal y un servidor SMTP local de
 ## Infraestructura y CI/CD
 
 La definición de Terraform y la configuración prevista para AWS se documentan en [infra/README.md](infra/README.md). El flujo de verificación y publicación está en [ci-cd.yml](.github/workflows/ci-cd.yml).
+
+## Instalación para el docente
+
+Con Docker Desktop en ejecución, abre `iniciar-docente.command` en macOS o ejecuta `bash iniciar-docente.command` en una terminal con Docker Compose, curl y OpenSSL. La primera vez solicita la contraseña entregada por separado. El lanzador combina `compose.yaml` y `compose.docente.yaml`, levanta PostgreSQL, backend y frontend en un proyecto independiente, carga el catálogo y crea la cuenta Administrador `dlgamboa1@espe.edu.ec`. Cuando la aplicación responde, abre el navegador en <http://localhost:58081>.
+
+Las siguientes ejecuciones reutilizan los datos y el archivo local `.env.docente`. Para detener los contenedores y conservar los datos, ejecuta `docker compose --env-file .env.docente -p iso-guia-29110-docente -f compose.yaml -f compose.docente.yaml down`.
