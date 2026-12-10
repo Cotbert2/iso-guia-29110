@@ -216,6 +216,7 @@ export class App implements OnInit {
     consultant: 'Consultor',
   };
   readonly accessLabels: Record<string, string> = {
+    reference: 'Referencia histórica',
     free: 'Gratuito',
     paid: 'De pago',
     institutional: 'Institucional',

@@ -365,3 +365,17 @@ button[aria-pressed='true'] {
   display: block;
   margin-block: 0.75rem;
 }
+
+.catalog-facts {
+  display: grid;
+  gap: 0.25rem;
+  margin-block: 1rem;
+}
+
+.catalog-facts dt {
+  font-weight: 700;
+}
+
+.catalog-facts dd {
+  margin: 0 0 0.4rem;
+}

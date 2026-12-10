@@ -184,6 +184,16 @@ export class CatalogAdminController {
       if (kind === 'standards') {
         const family = uuid(body.family_id);
         await this.active(manager, 'standard_families', family);
+        const description: Record<string, unknown> = {};
+        for (const field of ['audience', 'purpose', 'main_content']) {
+          if (body[field] !== undefined)
+            description[field] = optionalText(body[field]);
+        }
+        if (Array.isArray(body.profiles)) {
+          description.profiles = body.profiles
+            .slice(0, 20)
+            .map((profile) => string(profile, 160));
+        }
         const sources: Array<{ title: string; url: string }> = [];
         if (Array.isArray(body.sources)) {
           for (const raw of body.sources.slice(0, 20)) {
@@ -206,11 +216,13 @@ export class CatalogAdminController {
               'guide',
             ]),
             introduction: optionalText(body.introduction),
+            ...description,
             official_url: url(body.official_url),
             access_type: choice(body.access_type, [
               'free',
               'paid',
               'institutional',
+              'reference',
             ]),
             sources: JSON.stringify(sources),
           },

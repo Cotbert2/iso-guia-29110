@@ -1,6 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
-import { catalogEntries, relatedChecklists } from './catalog-data';
+import {
+  catalogDetails,
+  catalogEntries,
+  relatedChecklists,
+  relatedOfficialPages,
+} from './catalog-data';
 import { basicActivities } from './basic-profile-data';
 
 @Injectable()
@@ -13,6 +18,16 @@ export class CatalogSeeder {
     const metadata = catalogEntries.map(
       ([code, title, edition, type, page, access_type, introduction]) => {
         const official_url = `https://www.iso.org/standard/${page}.html`;
+        const [audience, purpose, profiles, main_content] =
+          catalogDetails[code];
+        const sources = [{ title: 'Catálogo ISO', url: official_url }];
+        const related = relatedOfficialPages[code];
+        if (related) {
+          sources.push({
+            title: related[0],
+            url: `https://www.iso.org/standard/${related[1]}.html`,
+          });
+        }
         return {
           code,
           title,
@@ -21,17 +36,33 @@ export class CatalogSeeder {
           official_url,
           access_type,
           introduction,
-          sources: [{ title: 'Catálogo ISO', url: official_url }],
+          audience,
+          purpose,
+          profiles,
+          main_content,
+          sources,
         };
       },
     );
     const standards = await manager.query<Array<{ code: string; id: string }>>(
-      `INSERT INTO standards (family_id, code, title, edition, type, official_url, access_type, introduction, sources)
-     SELECT $1, code, title, edition, type, official_url, access_type, introduction, sources
+      `INSERT INTO standards (family_id, code, title, edition, type, official_url, access_type, introduction,
+       audience, purpose, profiles, main_content, sources)
+     SELECT $1, code, title, edition, type, official_url, access_type, introduction,
+       audience, purpose, profiles, main_content, sources
      FROM jsonb_to_recordset($2::jsonb) AS seed(code text, title text, edition text,
-       type text, official_url text, access_type text, introduction text, sources jsonb)
+       type text, official_url text, access_type text, introduction text,
+       audience text, purpose text, profiles text[], main_content text, sources jsonb)
      ON CONFLICT (family_id, code, edition) WHERE deleted_at IS NULL DO UPDATE
-     SET code = EXCLUDED.code RETURNING id, code`,
+     SET audience = COALESCE(NULLIF(standards.audience, ''), EXCLUDED.audience),
+       purpose = COALESCE(NULLIF(standards.purpose, ''), EXCLUDED.purpose),
+       profiles = CASE WHEN cardinality(standards.profiles) = 0 THEN EXCLUDED.profiles ELSE standards.profiles END,
+       main_content = COALESCE(NULLIF(standards.main_content, ''), EXCLUDED.main_content),
+       sources = CASE WHEN standards.sources = '[]' OR standards.sources =
+         jsonb_build_array(jsonb_build_object('title', 'Catálogo ISO', 'url', EXCLUDED.official_url))
+         THEN EXCLUDED.sources ELSE standards.sources END,
+       access_type = CASE WHEN standards.official_url = EXCLUDED.official_url AND standards.access_type = 'paid'
+         THEN EXCLUDED.access_type ELSE standards.access_type END
+     RETURNING id, code`,
       [family.id, JSON.stringify(metadata)],
     );
     const metadataByCode = new Map(

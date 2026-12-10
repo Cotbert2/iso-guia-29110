@@ -231,6 +231,31 @@
             @if (standard.introduction) {
               <p>{{ standard.introduction }}</p>
             }
+            @if (
+              standard.purpose ||
+              standard.audience ||
+              standard.profiles?.length ||
+              standard.main_content
+            ) {
+              <dl class="catalog-facts">
+                @if (standard.purpose) {
+                  <dt>Propósito</dt>
+                  <dd>{{ standard.purpose }}</dd>
+                }
+                @if (standard.audience) {
+                  <dt>Para quién es</dt>
+                  <dd>{{ standard.audience }}</dd>
+                }
+                @if (standard.profiles?.length) {
+                  <dt>Perfiles relacionados</dt>
+                  <dd>{{ standard.profiles?.join(', ') }}</dd>
+                }
+                @if (standard.main_content) {
+                  <dt>Qué cubre</dt>
+                  <dd>{{ standard.main_content }}</dd>
+                }
+              </dl>
+            }
             <p>
               <a [href]="standard.official_url" target="_blank" rel="noopener noreferrer"
                 >Consultar documento oficial</a

@@ -7,6 +7,10 @@ export type Standard = {
   official_url?: string;
   access_type?: string;
   introduction?: string;
+  audience?: string;
+  purpose?: string;
+  profiles?: string[];
+  main_content?: string;
   sources?: Array<{ title: string; url: string }>;
 };
 export type StandardLink = {

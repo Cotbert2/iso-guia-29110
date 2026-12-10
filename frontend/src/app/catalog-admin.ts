@@ -261,6 +261,44 @@ type Item = {
               ></textarea>
             </p-iconfield>
           </label>
+          <label class="standard-editor-wide">
+            Propósito
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-flag" aria-hidden="true" />
+              <textarea pTextarea rows="2" name="purpose" [(ngModel)]="standard.purpose"></textarea>
+            </p-iconfield>
+          </label>
+          <label class="standard-editor-wide">
+            Audiencia
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-users" aria-hidden="true" />
+              <textarea
+                pTextarea
+                rows="2"
+                name="audience"
+                [(ngModel)]="standard.audience"
+              ></textarea>
+            </p-iconfield>
+          </label>
+          <label class="standard-editor-wide">
+            Perfiles relacionados (separados por coma)
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-list" aria-hidden="true" />
+              <textarea pTextarea rows="2" name="profiles" [(ngModel)]="profilesText"></textarea>
+            </p-iconfield>
+          </label>
+          <label class="standard-editor-wide">
+            Contenido principal
+            <p-iconfield iconPosition="left" class="icon-form-field">
+              <p-inputicon class="pi pi-align-left" aria-hidden="true" />
+              <textarea
+                pTextarea
+                rows="2"
+                name="mainContent"
+                [(ngModel)]="standard.main_content"
+              ></textarea>
+            </p-iconfield>
+          </label>
           <div class="actions standard-editor-actions standard-editor-wide">
             <button
               pButton
@@ -486,6 +524,7 @@ export class CatalogAdmin {
     { value: 'free', label: 'Gratuito' },
     { value: 'paid', label: 'De pago' },
     { value: 'institutional', label: 'Institucional' },
+    { value: 'reference', label: 'Referencia histórica' },
   ];
   readonly sectionTypes = [
     { value: 'section', label: 'Sección' },
@@ -500,6 +539,7 @@ export class CatalogAdmin {
   readonly familyEditorVisible = signal(false);
   familyName = '';
   selectedId = '';
+  profilesText = '';
   standard = {
     family_id: '',
     code: '',
@@ -509,6 +549,10 @@ export class CatalogAdmin {
     official_url: '',
     access_type: 'paid',
     introduction: '',
+    audience: '',
+    purpose: '',
+    main_content: '',
+    profiles: [] as string[],
     sources: [] as Array<{ title: string; url: string }>,
   };
   section = { id: '', parent_id: '', code: '', name: '', type: 'section', sort_order: 0 };
@@ -591,6 +635,7 @@ export class CatalogAdmin {
   selectStandard() {
     return this.run(async () => {
       if (!this.selectedId) {
+        this.profilesText = '';
         this.standard = {
           family_id: this.families()[0]?.id ?? '',
           code: '',
@@ -601,10 +646,15 @@ export class CatalogAdmin {
           access_type: 'paid',
           introduction: '',
           sources: [],
+          audience: '',
+          purpose: '',
+          main_content: '',
+          profiles: [],
         };
         return;
       }
       this.standard = await this.api.get<typeof this.standard>(`catalog/${this.selectedId}`);
+      this.profilesText = this.standard.profiles?.join(', ') ?? '';
       await this.loadChecklist();
     });
   }
@@ -615,7 +665,13 @@ export class CatalogAdmin {
       const result = await this.api.write<{ id: string }>(
         id ? 'PATCH' : 'POST',
         `admin/catalog/standards${id ? '/' + id : ''}`,
-        this.standard,
+        {
+          ...this.standard,
+          profiles: this.profilesText
+            .split(',')
+            .map((value) => value.trim())
+            .filter(Boolean),
+        },
       );
       this.selectedId = result.id;
       await this.loadChecklist();

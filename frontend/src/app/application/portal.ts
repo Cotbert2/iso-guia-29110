@@ -13,6 +13,10 @@ export type Standard = {
   access_type: string;
   official_url: string;
   introduction?: string;
+  audience?: string;
+  purpose?: string;
+  profiles?: string[];
+  main_content?: string;
   sources?: Array<{ title: string; url: string }>;
 };
 export type Subject = { id: string; name: string; target_profile: string; team_size: number };

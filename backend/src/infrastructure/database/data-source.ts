@@ -23,12 +23,28 @@ class InitialSchema1796515200000 implements MigrationInterface {
   }
 }
 
+class ReferenceAccess1796688000000 implements MigrationInterface {
+  async up(runner: QueryRunner): Promise<void> {
+    await runner.query(`
+      ALTER TABLE standards DROP CONSTRAINT standards_access_type_check;
+      ALTER TABLE standards ADD CONSTRAINT standards_access_type_check
+        CHECK (access_type IN ('free', 'paid', 'institutional', 'reference'));
+    `);
+  }
+
+  async down(): Promise<void> {
+    throw new Error(
+      'Restore a backup to reverse reference access classifications.',
+    );
+  }
+}
+
 export function createDataSource(url: string): DataSource {
   return new DataSource({
     type: 'postgres',
     url,
     synchronize: false,
-    migrations: [InitialSchema1796515200000],
+    migrations: [InitialSchema1796515200000, ReferenceAccess1796688000000],
   });
 }
 

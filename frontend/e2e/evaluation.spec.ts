@@ -26,6 +26,29 @@ test('evaluates a checklist, adds evidence, and exports the same result', async 
   });
   expect(session.ok()).toBeTruthy();
   const { token } = await session.json();
+  const catalogHeaders = { Authorization: `Bearer ${token}` };
+  const catalog = await request.get('/api/catalog', { headers: catalogHeaders });
+  expect(catalog.ok()).toBeTruthy();
+  const { groups } = await catalog.json();
+  const standards = (Object.values(groups).flat() as Array<{ id: string; code: string }>).filter(
+    ({ code }) => code.startsWith('29110-'),
+  );
+  expect(standards).toHaveLength(14);
+  for (const standard of standards) {
+    const [details, checklist] = await Promise.all([
+      request.get(`/api/catalog/${standard.id}`, { headers: catalogHeaders }),
+      request.get(`/api/catalog/${standard.id}/checklist`, { headers: catalogHeaders }),
+    ]);
+    expect(await details.json()).toEqual(
+      expect.objectContaining({
+        audience: expect.stringMatching(/\S/),
+        purpose: expect.stringMatching(/\S/),
+        main_content: expect.stringMatching(/\S/),
+        profiles: expect.arrayContaining([expect.stringMatching(/\S/)]),
+      }),
+    );
+    expect((await checklist.json()).items).toHaveLength(standard.code === '29110-5-1-2' ? 67 : 5);
+  }
   const email = `${randomUUID()}@example.test`;
   const password = randomUUID();
   const created = await request.post('/api/users', {
