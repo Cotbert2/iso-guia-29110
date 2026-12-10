@@ -1,4 +1,10 @@
-{$API_DOMAIN} {
+{
+	# TLS is terminated by CloudFront; Caddy only speaks plain HTTP on port 80.
+	auto_https off
+	admin off
+}
+
+:80 {
 	handle /api/* {
 		request_body {
 			max_size 6MB

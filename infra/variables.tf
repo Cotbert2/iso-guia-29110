@@ -13,29 +13,26 @@ variable "project_name" {
   }
 }
 
-variable "route53_zone_id" {
-  description = "ID de la zona pública existente en Route 53."
-  type        = string
-}
-
-variable "api_domain" {
-  description = "Dominio del proxy HTTPS. Debe pertenecer a la zona pública indicada."
+variable "ses_sender_email" {
+  description = "Single email address used as SES sender. SES emails a verification link to it. In the SES sandbox, every recipient must be verified as well."
   type        = string
 
   validation {
-    condition     = can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$", var.api_domain))
-    error_message = "Indica un nombre DNS en minúsculas, sin esquema ni barra final."
+    condition     = can(regex("^[A-Za-z0-9._+-]+@([a-z0-9-]+\\.)+[a-z]{2,}$", var.ses_sender_email))
+    error_message = "Provide a plain email address, for example sender@example.com."
   }
 }
 
-variable "smtp_from" {
-  description = "Dirección del dominio de Route 53 utilizada como remitente en SES."
-  type        = string
+variable "use_ses" {
+  description = "Create the SES email identity. Set to false when SMTP_URL points to an external provider such as Gmail; ses_sender_email is then only the From address and must match the SMTP account."
+  type        = bool
+  default     = true
+}
 
-  validation {
-    condition     = can(regex("^[A-Za-z0-9._+-]+@([a-z0-9-]+\\.)+[a-z]{2,}$", var.smtp_from))
-    error_message = "Indica una dirección de correo en el dominio verificado."
-  }
+variable "allowed_account_id" {
+  description = "Terraform refuses to run against any other AWS account (guard against a wrong profile)."
+  type        = string
+  default     = "842177958701"
 }
 
 variable "github_repository" {
@@ -48,20 +45,37 @@ variable "github_repository" {
   }
 }
 
+variable "create_github_oidc" {
+  description = "Create the GitHub Actions OIDC role (CI/CD path). Leave false for local deployments with deploy-local.sh."
+  type        = bool
+  default     = false
+}
+
 variable "github_oidc_provider_arn" {
-  description = "ARN del proveedor de GitHub existente en la cuenta. Vacío para crear uno."
+  description = "ARN of an existing GitHub OIDC provider in the account. Empty to create one (only used when create_github_oidc is true)."
   type        = string
   default     = ""
 }
 
-variable "instance_type" {
-  description = "Tipo de instancia EC2 x86-64."
+variable "architecture" {
+  description = "CPU architecture of the EC2 instance and the backend image: arm64 (Graviton, t4g) or x86_64 (t3)."
   type        = string
-  default     = "t3.small"
+  default     = "arm64"
+
+  validation {
+    condition     = contains(["arm64", "x86_64"], var.architecture)
+    error_message = "architecture must be arm64 or x86_64."
+  }
+}
+
+variable "instance_type" {
+  description = "EC2 instance type. Null selects t4g.small (arm64) or t3.small (x86_64)."
+  type        = string
+  default     = null
 }
 
 variable "ami_id" {
-  description = "AMI Ubuntu 24.04 amd64. Vacío para consultar la AMI pública de Canonical."
+  description = "Ubuntu 24.04 AMI matching var.architecture. Empty to query Canonical's public SSM parameter."
   type        = string
   default     = ""
 }

@@ -1,5 +1,7 @@
 resource "aws_s3_bucket" "evidence" {
   bucket_prefix = "${substr(var.project_name, 0, 24)}-evidence-"
+  # Allows `terraform destroy` to empty the versioned bucket (course demo teardown).
+  force_destroy = true
 }
 
 resource "aws_s3_bucket_public_access_block" "evidence" {
@@ -44,6 +46,8 @@ resource "aws_s3_bucket_policy" "evidence" {
 resource "aws_ecr_repository" "backend" {
   name                 = "${var.project_name}-backend"
   image_tag_mutability = "IMMUTABLE"
+  # Allows `terraform destroy` to delete the repository together with its images.
+  force_delete = true
   image_scanning_configuration {
     scan_on_push = true
   }
@@ -69,23 +73,10 @@ resource "aws_amplify_branch" "frontend" {
   enable_auto_build = false
 }
 
+# Single verified sender address. SES sends a verification email to it on creation;
+# the link must be clicked before any message can be sent. No domain, no DKIM.
+# Skipped when an external SMTP provider (for example Gmail) delivers the reports.
 resource "aws_sesv2_email_identity" "sender" {
-  email_identity = local.zone_name
-
-  lifecycle {
-    precondition {
-      condition     = endswith(var.smtp_from, "@${local.zone_name}")
-      error_message = "smtp_from debe usar el dominio de la zona pública configurada."
-    }
-  }
-}
-
-resource "aws_route53_record" "ses_dkim" {
-  count = 3
-
-  zone_id = data.aws_route53_zone.public.zone_id
-  name    = "${aws_sesv2_email_identity.sender.dkim_signing_attributes[0].tokens[count.index]}._domainkey.${local.zone_name}"
-  type    = "CNAME"
-  ttl     = 300
-  records = ["${aws_sesv2_email_identity.sender.dkim_signing_attributes[0].tokens[count.index]}.dkim.amazonses.com"]
+  count          = var.use_ses ? 1 : 0
+  email_identity = var.ses_sender_email
 }

@@ -1,5 +1,6 @@
 output "aws_role_arn" {
-  value = aws_iam_role.github.arn
+  description = "GitHub Actions role. Null unless create_github_oidc is true."
+  value       = one(aws_iam_role.github[*].arn)
 }
 
 output "aws_region" {
@@ -31,7 +32,26 @@ output "frontend_origin" {
 }
 
 output "api_origin" {
-  value = "https://${var.api_domain}"
+  description = "HTTPS origin of the API (CloudFront). Used as the Angular API base and by the smoke tests."
+  value       = "https://${aws_cloudfront_distribution.api.domain_name}"
+}
+
+output "api_origin_dns" {
+  description = "Public DNS name of the Elastic IP used as the CloudFront origin."
+  value       = aws_eip.api.public_dns
+}
+
+output "cloudfront_distribution_id" {
+  value = aws_cloudfront_distribution.api.id
+}
+
+output "ses_sender_email" {
+  value = var.ses_sender_email
+}
+
+output "docker_platform" {
+  description = "Platform the backend image must be built for."
+  value       = local.docker_platform
 }
 
 output "runtime_parameter" {

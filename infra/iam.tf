@@ -62,7 +62,7 @@ resource "aws_ssm_document" "deploy" {
 
   content = jsonencode({
     schemaVersion = "2.2"
-    description   = "Actualiza el backend ISO-Guía en EC2."
+    description   = "Updates the ISO-Guia backend on EC2."
     parameters = {
       ImageTag = {
         type              = "String"
@@ -77,10 +77,9 @@ resource "aws_ssm_document" "deploy" {
         timeoutSeconds = "600"
         runCommand = [templatefile("${path.module}/deploy-backend.sh.tftpl", {
           region            = local.region
-          api_domain        = var.api_domain
           frontend_origin   = local.frontend_origin
           evidence_bucket   = aws_s3_bucket.evidence.bucket
-          smtp_from         = var.smtp_from
+          smtp_from         = var.ses_sender_email
           compose_base64    = filebase64("${path.module}/compose.production.yaml")
           caddy_base64      = filebase64("${path.module}/Caddyfile")
           runtime_parameter = local.runtime_parameter
@@ -92,14 +91,16 @@ resource "aws_ssm_document" "deploy" {
   })
 }
 
+# CI/CD path only. Disabled by default so the local deployment never depends on it.
 resource "aws_iam_openid_connect_provider" "github" {
-  count          = var.github_oidc_provider_arn == "" ? 1 : 0
+  count          = var.create_github_oidc && var.github_oidc_provider_arn == "" ? 1 : 0
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
 }
 
 resource "aws_iam_role" "github" {
-  name = "${var.project_name}-github-deploy"
+  count = var.create_github_oidc ? 1 : 0
+  name  = "${var.project_name}-github-deploy"
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
@@ -119,8 +120,9 @@ resource "aws_iam_role" "github" {
 }
 
 resource "aws_iam_role_policy" "github" {
-  name = "publish-application"
-  role = aws_iam_role.github.name
+  count = var.create_github_oidc ? 1 : 0
+  name  = "publish-application"
+  role  = aws_iam_role.github[0].name
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
