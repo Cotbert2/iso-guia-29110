@@ -537,3 +537,66 @@ test('RNF-01: a new evaluator saves an answer in fewer than three clicks from th
   );
   expect(clicks).toBeLessThan(3);
 });
+
+test('an early click on the sheet continues the existing evaluation instead of creating another', async ({
+  page,
+  browser,
+  request,
+}) => {
+  const adminPassword = process.env['ISO_ADMIN_PASSWORD'];
+  if (!adminPassword) throw new Error('Run this suite against a seeded test database.');
+  const session = await request.post('/api/session', {
+    data: {
+      email: process.env['ISO_ADMIN_EMAIL'] ?? 'admin@example.test',
+      password: adminPassword,
+    },
+  });
+  const { token } = await session.json();
+  const email = `${randomUUID()}@example.test`;
+  const password = randomUUID();
+  await request.post('/api/users', {
+    headers: { Authorization: `Bearer ${token}` },
+    data: { name: 'Evaluador con prisa', email, password, role: 'evaluator' },
+  });
+  const evaluator = await request.post('/api/session', { data: { email, password } });
+  await request.post('/api/subjects', {
+    headers: { Authorization: `Bearer ${(await evaluator.json()).token}` },
+    data: {
+      name: `Equipo ${randomUUID()}`,
+      teamSize: 4,
+      type: 'organization',
+      targetProfile: 'Básico',
+    },
+  });
+
+  await signIn(page, email, password);
+  await page.getByRole('link', { name: 'Biblioteca', exact: true }).click();
+  await page.getByRole('button', { name: /29110-5-1-2/ }).click();
+  await page.getByRole('button', { name: 'Evaluar esta norma' }).click();
+  await expect(page).toHaveURL(/\/evaluaciones\/[^/]+$/);
+  const existing = page.url();
+
+  // A second browser has no remembered organization and a slow history request.
+  const slow = await browser.newContext({ baseURL: 'http://127.0.0.1:5420' });
+  await slow.addInitScript(() => {
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key: string) {
+      return key.startsWith('iso-guia.tour.v1.') ? 'seen' : read.call(this, key);
+    };
+  });
+  const other = await slow.newPage();
+  await other.route('**/api/subjects/*/assessments', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  await signIn(other, email, password);
+  await other.getByRole('link', { name: 'Biblioteca', exact: true }).click();
+  await other.getByRole('button', { name: /29110-5-1-2/ }).click();
+  await other
+    .getByRole('dialog', { name: 'Guía del Perfil Básico' })
+    .getByRole('button', { name: /^(Evaluar esta norma|Continuar evaluación)$/ })
+    .click();
+  await expect(other).toHaveURL(/\/evaluaciones\/[^/]+$/);
+  expect(other.url()).toBe(existing);
+  await slow.close();
+});
